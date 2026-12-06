@@ -1,15 +1,17 @@
 # CMCC RAX3000Q - OpenWrt main + NSS, AP-first build with router mode kept.
 # See README.md.
 #
-# Run: Build > Pipelines > Run pipeline (manual only; a build takes 1.5-2.5 h).
+# Every push: quick check only (~10 min) - board patches, feeds, .config.
+# Full image:  Build > Pipelines > Run pipeline (PREPARE_ONLY=false, ~1.5-2.5 h).
 #
-# Required CI/CD variable (Settings > CI/CD > Variables, Masked):
+# Required for a full build (Settings > CI/CD > Variables, Masked, not Protected):
 #   WIFI_KEY   8-63 chars, no ' | \ characters
 #
 # Keep the project PRIVATE: the Wi-Fi key is baked into the image artifacts.
 
 workflow:
   rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
     - if: $CI_PIPELINE_SOURCE == "web"
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "api"
@@ -22,7 +24,7 @@ variables:
   PREPARE_ONLY:
     value: "false"
     options: ["false", "true"]
-    description: "true = prepare + verify only (~10 min), no build"
+    description: "true = prepare + verify only (~10 min), false = full image"
   RUNNER_TAG:
     value: "saas-linux-medium-amd64"
     description: "GitLab hosted medium runner, or the tag of your own runner"
@@ -43,13 +45,29 @@ build:
   tags:
     - $RUNNER_TAG
   timeout: 3h
+  rules:
+    # pushes only verify the tree; full builds are started by hand
+    - if: $CI_PIPELINE_SOURCE == "push"
+      variables:
+        PREPARE_ONLY: "true"
+    - when: on_success
   cache:
     key: openwrt-dl-v1
     paths:
       - openwrt/dl/
     when: always
   before_script:
-    - '[ -n "${WIFI_KEY:-}" ] || { echo "Set the WIFI_KEY CI/CD variable first (Settings > CI/CD > Variables)"; exit 1; }'
+    - |
+      if [ -z "${WIFI_KEY:-}" ]; then
+        if [ "$PREPARE_ONLY" = "true" ]; then
+          echo "WIFI_KEY not set - using a dummy key for the check (no image is built)"
+          export WIFI_KEY="prepare-only-check"
+        else
+          echo "Set the WIFI_KEY CI/CD variable first (Settings > CI/CD > Variables, Masked, not Protected)"
+          exit 1
+        fi
+      fi
+    - echo "PREPARE_ONLY=$PREPARE_ONLY BASE_REF=$BASE_REF RUNNER_TAG=$RUNNER_TAG"
   script:
     - bash scripts/ci-entry.sh
   after_script:
