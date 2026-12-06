@@ -1,0 +1,6 @@
+/openwrt/
+/out/
+*.bin
+*.ubi
+*.itb
+.DS_Store

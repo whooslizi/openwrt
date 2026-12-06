@@ -1,0 +1,71 @@
+name: Build RAX3000Q AP image
+
+# Manual only. Needs repository secret WIFI_KEY (Settings > Secrets and
+# variables > Actions). Images are uploaded as a workflow artifact, NOT a
+# public release, because the Wi-Fi key is baked in.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Base branch/tag/commit of kuncy7/openwrt-nss-edma"
+        default: "c3po-tag-8021q"
+      prepare_only:
+        description: "Prepare + verify only, no build"
+        type: boolean
+        default: false
+      wifi_ssid:
+        description: "2.4 GHz SSID (5 GHz gets -5G)"
+        default: "RAX3000Q"
+      lan_ip:
+        description: "Router LAN IP"
+        default: "192.168.50.1"
+      country:
+        description: "Wi-Fi country code"
+        default: "VN"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      TZ: Asia/Ho_Chi_Minh
+      BASE_REF: ${{ inputs.base_ref }}
+      PREPARE_ONLY: ${{ inputs.prepare_only }}
+      WIFI_SSID: ${{ inputs.wifi_ssid }}
+      LAN_IP: ${{ inputs.lan_ip }}
+      COUNTRY: ${{ inputs.country }}
+      WIFI_KEY: ${{ secrets.WIFI_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secret
+        run: '[ -n "$WIFI_KEY" ] || { echo "::error::add the WIFI_KEY repository secret"; exit 1; }'
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: Install host dependencies
+        run: bash scripts/deps.sh
+
+      - name: Restore download cache
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-${{ github.run_id }}
+          restore-keys: openwrt-dl-
+
+      - name: Build
+        run: bash scripts/build.sh
+
+      - name: Upload images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rax3000q-ap-${{ github.run_number }}
+          path: out/
+          retention-days: 30

@@ -1,0 +1,9 @@
+ruoshui66697/openwrt-main-cmcc-rax3000q-618nss @ 4980837dcb6aa9ea04dde11826c4346a748dbdd9
+
+Local changes (rax3000q-ap):
+- openwrt/0001-cmcc-rax3000q-nss.patch: caldata hunk removed
+- openwrt/add-caldata.sh: inserts the two cmcc,rax3000q caldata cases by structure
+- scripts/setup.sh: calls openwrt/add-caldata.sh after the patches
+- .github/ removed (this repo has its own CI)
+- scripts/setup.sh: Argon theme feed is opt-in (WITH_ARGON=1), off by default
+- scripts/setup.sh: ATH11K_MEM_PROFILE_256M check skipped on bases that choose the profile at run time

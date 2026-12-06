@@ -1,0 +1,107 @@
+#!/bin/bash
+# Apply the AP trim + local defaults to a tree that board/scripts/setup.sh has
+# already prepared and verified.
+#
+#   WIFI_KEY=... [WIFI_SSID=...] [LAN_IP=...] [COUNTRY=VN] [HOSTNAME=RAX3000Q] \
+#     scripts/apply-ap.sh /path/to/openwrt
+set -euo pipefail
+
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+OW=$(cd "${1:?usage: $0 /path/to/openwrt}" && pwd)
+
+WIFI_SSID=${WIFI_SSID:-RAX3000Q}
+LAN_IP=${LAN_IP:-192.168.50.1}
+COUNTRY=${COUNTRY:-VN}
+HOSTNAME_=${ROUTER_HOSTNAME:-RAX3000Q}
+: "${WIFI_KEY:?set WIFI_KEY (8-63 chars) - CI variable or environment}"
+
+# ---------------------------------------------------------------- input checks
+n=${#WIFI_KEY}
+{ [ "$n" -ge 8 ] && [ "$n" -le 63 ]; } || { echo "ERROR: WIFI_KEY must be 8-63 chars (got $n)"; exit 1; }
+for v in "$WIFI_KEY" "$WIFI_SSID" "$HOSTNAME_"; do
+  case "$v" in
+    *"'"*|*'|'*|*'\'*|*$'\n'*) echo "ERROR: WIFI_KEY/WIFI_SSID/ROUTER_HOSTNAME must not contain ' | \\ or newlines"; exit 1 ;;
+  esac
+done
+[ "${#WIFI_SSID}" -le 29 ] || { echo "ERROR: WIFI_SSID max 29 chars (5 GHz adds -5G)"; exit 1; }
+[[ "$LAN_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || { echo "ERROR: LAN_IP '$LAN_IP' is not an IPv4 address"; exit 1; }
+[[ "$COUNTRY" =~ ^[A-Z]{2}$ ]] || { echo "ERROR: COUNTRY must be a 2-letter code like VN"; exit 1; }
+
+# sed replacement text: escape & (would expand to the match)
+esc() { printf '%s' "$1" | sed -e 's/[&]/\\&/g'; }
+
+# ---------------------------------------------------------------- .config
+echo "==> Merging config/ap.config into .config"
+syms=$(grep -oE 'CONFIG_[A-Za-z0-9_-]+' "$REPO/config/ap.config" | sort -u)
+for s in $syms; do
+  sed -i -E "/^(# )?${s}([= ]|$)/d" "$OW/.config"
+done
+cat "$REPO/config/ap.config" >> "$OW/.config"
+( cd "$OW" && make defconfig ) > "$OW/ap-defconfig.log" 2>&1 || {
+  tail -40 "$OW/ap-defconfig.log"; exit 1; }
+
+# ---------------------------------------------------------------- overlay
+echo "==> Installing AP overlay into files/"
+( cd "$REPO/files" && find . -type f -print0 |
+  while IFS= read -r -d '' f; do
+    install -Dm755 "$f" "$OW/files/${f#./}"
+    echo "  files/${f#./}"
+  done )
+DEF="$OW/files/etc/uci-defaults/90-ap-local"
+sed -i \
+  -e "s|@WIFI_SSID@|$(esc "$WIFI_SSID")|g" \
+  -e "s|@WIFI_KEY@|$(esc "$WIFI_KEY")|g" \
+  -e "s|@LAN_IP@|$LAN_IP|g" \
+  -e "s|@COUNTRY@|$COUNTRY|g" \
+  -e "s|@HOSTNAME@|$(esc "$HOSTNAME_")|g" \
+  "$DEF"
+if grep -qE '@(WIFI_SSID|WIFI_KEY|LAN_IP|COUNTRY|HOSTNAME)@' "$DEF"; then
+  echo "ERROR: placeholder left in $DEF"; exit 1
+fi
+grep -qF "key='$WIFI_KEY'" "$DEF" || { echo "ERROR: Wi-Fi key was not written correctly"; exit 1; }
+
+# ---------------------------------------------------------------- verify
+echo "==> Verifying .config"
+bad=0
+need() {
+  if grep -qxE "$1" "$OW/.config"; then echo "  ok        $1"
+  else echo "  MISSING   $1"; bad=1; fi
+}
+forbid() {
+  if grep -qx "$1" "$OW/.config"; then echo "  FORBIDDEN $1"; bad=1
+  else echo "  ok        not: $1"; fi
+}
+soft() {
+  if grep -qx "$1" "$OW/.config"; then echo "  note      still pulled in by a dependency: $1"
+  else echo "  ok        not: $1"; fi
+}
+
+# Wi-Fi on 256 MB - the whole point
+need 'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cmcc_rax3000q=y'
+need 'CONFIG_PACKAGE_ath11k-firmware-ipq5018-qcn6122=y'
+need 'CONFIG_PACKAGE_ipq-wifi-cmcc_rax3000q=y'
+if grep -q 'config ATH11K_MEM_PROFILE_256M' "$OW/package/kernel/mac80211/ath.mk" 2>/dev/null; then
+  need 'CONFIG_ATH11K_MEM_PROFILE_256M=y'
+else
+  echo "  ok        ath11k memory profile: chosen at run time (256M on 256 MB RAM)"
+fi
+need 'CONFIG_ATH11K_NSS_MEM_PROFILE_256M=y'
+need 'CONFIG_NSS_MEM_PROFILE_LOW=y'
+need 'CONFIG_PACKAGE_wpad-mbedtls=y'
+# router mode
+need 'CONFIG_PACKAGE_luci=y'
+need 'CONFIG_PACKAGE_firewall4=y'
+need 'CONFIG_PACKAGE_dnsmasq(-full)?=y'
+need 'CONFIG_PACKAGE_odhcpd-ipv6only=y'
+need 'CONFIG_PACKAGE_zram-swap=y'
+# trimmed
+forbid 'CONFIG_PACKAGE_luci-theme-argon=y'
+forbid 'CONFIG_PACKAGE_luci-app-upnp=y'
+forbid 'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y'
+forbid 'CONFIG_PACKAGE_sqm-scripts=y'
+soft   'CONFIG_PACKAGE_miniupnpd=y'
+soft   'CONFIG_PACKAGE_tc-full=y'
+soft   'CONFIG_PACKAGE_iperf3=y'
+
+[ "$bad" = 0 ] || { echo "ERROR: .config is not what this build needs"; exit 1; }
+echo "==> AP trim applied: SSID $WIFI_SSID / ${WIFI_SSID}-5G, LAN $LAN_IP, country $COUNTRY"

@@ -1,0 +1,34 @@
+#!/bin/sh
+# Local defaults, applied once. The marker stops later sysupgrades (which re-run
+# uci-defaults from the new image) from undoing changes made in LuCI.
+# @PLACEHOLDERS@ are filled in at build time by scripts/apply-ap.sh.
+[ "$(uci -q get system.@system[0].ap_local_done)" = "1" ] && exit 0
+
+uci -q batch <<'EOF'
+set system.@system[0].hostname='@HOSTNAME@'
+set system.@system[0].zonename='Asia/Ho Chi Minh'
+set system.@system[0].timezone='<+07>-7'
+
+set network.lan.ipaddr='@LAN_IP@'
+set network.lan.netmask='255.255.255.0'
+
+set wireless.radio0.country='@COUNTRY@'
+set wireless.radio0.channel='auto'
+set wireless.radio0.htmode='HE20'
+set wireless.radio1.country='@COUNTRY@'
+set wireless.radio1.channel='36'
+set wireless.radio1.htmode='HE80'
+
+set wireless.default_radio0.ssid='@WIFI_SSID@'
+set wireless.default_radio0.encryption='sae-mixed'
+set wireless.default_radio0.key='@WIFI_KEY@'
+set wireless.default_radio0.time_zone='<+07>-7'
+set wireless.default_radio1.ssid='@WIFI_SSID@-5G'
+set wireless.default_radio1.encryption='sae-mixed'
+set wireless.default_radio1.key='@WIFI_KEY@'
+set wireless.default_radio1.time_zone='<+07>-7'
+
+set system.@system[0].ap_local_done='1'
+EOF
+uci commit
+exit 0

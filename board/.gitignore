@@ -1,0 +1,24 @@
+# local build / inspection checkouts (never part of this repository)
+/openwrt-main/
+/nss-edma/
+/nss-packages/
+/baseline/
+/openwrt/logs/
+
+# build artefacts
+*.log
+build-info.txt
+release-notes.md
+
+# firmware downloaded from a release for local inspection / flashing
+/firmware/
+/.ci-*.zip
+/.ci-*.log
+/.config.ci
+/.last-run
+/.ipq5018-upstream.dtsi
+
+/prep.zip
+
+# WorkBuddy agent workspace (local only, never part of this repository)
+/.workbuddy/

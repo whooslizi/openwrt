@@ -1,0 +1,63 @@
+# CMCC RAX3000Q - OpenWrt main + NSS, AP-first build with router mode kept.
+# See README.md.
+#
+# Run: Build > Pipelines > Run pipeline (manual only; a build takes 1.5-2.5 h).
+#
+# Required CI/CD variable (Settings > CI/CD > Variables, Masked):
+#   WIFI_KEY   8-63 chars, no ' | \ characters
+#
+# Keep the project PRIVATE: the Wi-Fi key is baked into the image artifacts.
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "api"
+
+variables:
+  BASE_REPO: "https://github.com/kuncy7/openwrt-nss-edma.git"
+  BASE_REF:
+    value: "c3po-tag-8021q"
+    description: "Base branch/tag/commit (pin a commit for reproducible builds)"
+  PREPARE_ONLY:
+    value: "false"
+    options: ["false", "true"]
+    description: "true = prepare + verify only (~10 min), no build"
+  RUNNER_TAG:
+    value: "saas-linux-medium-amd64"
+    description: "GitLab hosted medium runner, or the tag of your own runner"
+  WIFI_SSID:
+    value: "RAX3000Q"
+    description: "2.4 GHz SSID; 5 GHz gets -5G"
+  LAN_IP:
+    value: "192.168.50.1"
+    description: "Router LAN IP"
+  COUNTRY:
+    value: "VN"
+    description: "Wi-Fi regulatory country"
+  GIT_DEPTH: "1"
+  TZ: "Asia/Ho_Chi_Minh"
+
+build:
+  image: ubuntu:24.04
+  tags:
+    - $RUNNER_TAG
+  timeout: 3h
+  cache:
+    key: openwrt-dl-v1
+    paths:
+      - openwrt/dl/
+    when: always
+  before_script:
+    - '[ -n "${WIFI_KEY:-}" ] || { echo "Set the WIFI_KEY CI/CD variable first (Settings > CI/CD > Variables)"; exit 1; }'
+  script:
+    - bash scripts/ci-entry.sh
+  after_script:
+    # hand the cache back so the runner can pack it
+    - chown -R root:root openwrt/dl 2>/dev/null || true
+  artifacts:
+    name: "rax3000q-ap-$CI_PIPELINE_ID"
+    when: always
+    expire_in: 30 days
+    paths:
+      - out/
