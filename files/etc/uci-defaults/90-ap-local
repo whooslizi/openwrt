@@ -16,7 +16,7 @@ set wireless.radio0.country='@COUNTRY@'
 set wireless.radio0.channel='auto'
 set wireless.radio0.htmode='HE20'
 set wireless.radio1.country='@COUNTRY@'
-set wireless.radio1.channel='36'
+set wireless.radio1.channel='149'
 set wireless.radio1.htmode='HE80'
 
 set wireless.default_radio0.ssid='@WIFI_SSID@'
@@ -31,4 +31,8 @@ set wireless.default_radio1.time_zone='<+07>-7'
 set system.@system[0].ap_local_done='1'
 EOF
 uci commit
+
+# Root password (hash filled in at build time; empty = keep OpenWrt's none).
+h='@ROOT_HASH@'
+[ -n "$h" ] && sed -i "s|^root:[^:]*:|root:$h:|" /etc/shadow
 exit 0

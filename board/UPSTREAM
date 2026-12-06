@@ -5,8 +5,13 @@ Local changes (rax3000q-ap):
 - openwrt/add-caldata.sh: inserts the two cmcc,rax3000q caldata cases by structure
 - scripts/setup.sh: calls openwrt/add-caldata.sh after the patches
 - .github/ removed (this repo has its own CI)
-- scripts/setup.sh: Argon theme feed is opt-in (WITH_ARGON=1), off by default
 - scripts/setup.sh: ATH11K_MEM_PROFILE_256M check skipped on bases that choose the profile at run time
-- scripts/setup.sh: seed report marks the ATH11K profile and Argon lines n/a when this run does not use them
+- scripts/setup.sh: seed report marks the ATH11K profile line n/a when this run does not use it
 - config/cmcc_rax3000q.config: CONFIG_PACKAGE_miniupnpd dropped (no such package; luci-app-upnp pulls miniupnpd-nftables)
 - board/.gitignore removed (upstream's local-checkout entries; root .gitignore covers builds)
+- board/README.md, README.en.md, docs/PORTING.md removed (summarised in English in ../docs.md)
+- config/cmcc_rax3000q.config: AP trim folded in (no UPnP, SQM, iperf3, dumpimage, zh_Hans, Argon, nssinfo/netlink); hostapd-mbedtls instead of wpad-mbedtls
+- openwrt/0001-cmcc-rax3000q-nss.patch: DEVICE_PACKAGES hostapd-mbedtls instead of wpad-mbedtls
+- scripts/setup.sh: Argon feed, zh_Hans strings and the nssinfo feed patch removed; checks follow the trimmed config
+- openwrt/feeds/nss-userspace-oss/, openwrt/feeds/luci-app-firewall/zh_Hans.po, files/etc/rc.local removed (nssinfo loader not needed)
+- files/etc/uci-defaults/99-rax3000q-firstboot: rc.local / qca-nss-netlink repair removed

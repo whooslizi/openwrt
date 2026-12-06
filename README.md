@@ -16,10 +16,10 @@ fixes both; this repo wraps it in a reproducible build with CI.
 | Base | [kuncy7/openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma) `c3po-tag-8021q` (OpenWrt main + NSS on 6.18) |
 | Board support | vendored from [ruoshui66697/openwrt-main-cmcc-rax3000q-618nss](https://github.com/ruoshui66697/openwrt-main-cmcc-rax3000q-618nss), see [`board/UPSTREAM`](board/UPSTREAM) |
 | Flash | GigaDevice **and** Dosilicon DS35Q1GA / DS35M1GA SPI-NAND |
-| Wi-Fi | both radios, ath11k on the 256 MB memory profile, NSS Wi-Fi offload, `wpad-mbedtls` (WPA3, 802.11k/v/r) |
+| Wi-Fi | both radios, ath11k on the 256 MB memory profile, NSS Wi-Fi offload, `hostapd-mbedtls` (WPA3, 802.11k/v/r, no supplicant) |
 | Router mode | LuCI (English, bootstrap theme), firewall4, dnsmasq, odhcpd, fullcone NAT |
 | RAM helpers | zram swap, no USB/ext4 modules |
-| Removed | Argon theme, Chinese language packs, UPnP, SQM, iperf3 |
+| Removed | Argon theme, Chinese language packs, UPnP, SQM, iperf3, nssinfo, wpa_supplicant / mesh |
 
 First boot defaults (set once, never re-applied over your LuCI changes):
 
@@ -28,8 +28,9 @@ First boot defaults (set once, never re-applied over your LuCI changes):
 | LAN IP | `192.168.50.1` | `LAN_IP` |
 | SSIDs | `RAX3000Q` / `RAX3000Q-5G` | `WIFI_SSID` |
 | Wi-Fi security | WPA2/WPA3 mixed (`sae-mixed`) | `WIFI_KEY` (required) |
-| Country | `VN` | `COUNTRY` |
-| 5 GHz | ch 36, HE80 (no 60 s DFS wait) | LuCI |
+| Country | `NZ` | `COUNTRY` |
+| Root password | none (set in LuCI) | `ROOT_PASSWORD` |
+| 5 GHz | ch 149, HE80 (no DFS wait, highest NZ power limit) | LuCI |
 | Timezone / hostname | Asia/Ho Chi Minh / `RAX3000Q` | `ROUTER_HOSTNAME` |
 
 > **Keep your repo private.** The Wi-Fi key is baked into the image, so anyone who can download
@@ -38,15 +39,15 @@ First boot defaults (set once, never re-applied over your LuCI changes):
 ## Build
 
 Every route runs the same scripts: `board/scripts/setup.sh` (board patches, feeds, verification),
-then `scripts/apply-ap.sh` (AP trim + defaults), then `make`.
+then `scripts/apply-ap.sh` (first-boot defaults + checks), then `make`.
 
 ### GitLab CI
 
 1. Push this repo to a **private** GitLab project.
-2. **Settings → CI/CD → Variables**: add `WIFI_KEY` (Masked; leave *Protected* off unless you only
-   build from protected branches).
-3. **Build → Pipelines → Run pipeline**. Do one run with `PREPARE_ONLY=true` first (~10 min), then
-   a full build.
+2. **Settings → CI/CD → Variables**: add `WIFI_KEY`, optionally `ROOT_PASSWORD` (Masked;
+   *Protected* variables only reach protected branches such as `main`).
+3. Every push builds the full image. For a quick check only, **Build → Pipelines → Run pipeline**
+   with `PREPARE_ONLY=true` (~10 min).
 4. Download `out/` from the job's artifacts.
 
 Default runner is `saas-linux-medium-amd64` (4 vCPU, 50 GB). Hosted jobs are killed after
@@ -75,11 +76,11 @@ On a plain Ubuntu/Debian box without containers: `scripts/deps.sh`, then as a **
 | `WIFI_KEY` | — | **required**, 8–63 chars, no `'` `\|` `\` |
 | `WIFI_SSID` | `RAX3000Q` | max 29 chars, 5 GHz gets `-5G` |
 | `LAN_IP` | `192.168.50.1` | |
-| `COUNTRY` | `VN` | 2-letter Wi-Fi regulatory code |
+| `COUNTRY` | `NZ` | 2-letter Wi-Fi regulatory code |
+| `ROOT_PASSWORD` | — | optional; only its SHA-512 hash goes into the image |
 | `ROUTER_HOSTNAME` | `RAX3000Q` | |
 | `BASE_REF` | `c3po-tag-8021q` | branch/tag/commit of the base; pin a commit for reproducible builds |
 | `PREPARE_ONLY` | `false` | `true` = prepare + verify only |
-| `WITH_ARGON` | `0` | `1` = bring the Argon LuCI theme feed back |
 | `JOBS` | `nproc+1` | |
 
 ## Output
@@ -141,21 +142,30 @@ Write only `rootfs`. Never touch `0:APPSBL` (U-Boot) or `0:ART`.
 **4. First login:** `http://192.168.50.1`, set a root password. Later updates:
 `sysupgrade -n openwrt-...-sysupgrade.bin` (or keep settings without `-n`).
 
-## Using it as a plain AP
+## Recommended: use it as an AP, reboot weekly
 
-The image boots as a router. To turn it into a dumb AP behind your main router, in LuCI:
-set LAN to DHCP client (or a static IP in your main network), disable the DHCP server on LAN,
-plug the main router into a **LAN** port, optionally stop `firewall`, `dnsmasq`, `odhcpd` for RAM.
-Router mode stays one click away.
+The image boots as a router, but with 256 MB of RAM it does not hold up as the main router:
+after a while connections go wrong and clients get disconnected, most likely because memory runs
+low and fragments. It is reliable as an **access point behind your main router**, with a
+**weekly reboot** to clear memory.
+
+1. Plug the main router into a **LAN** port.
+2. In LuCI: set LAN to DHCP client (or a static IP in your main network), disable the DHCP server on
+   LAN, and disable `firewall`, `dnsmasq` and `odhcpd` (System → Startup).
+3. Add a weekly reboot (System → Scheduled Tasks):
+   `0 4 * * 1 sleep 70 && touch /etc/banner && reboot`
+
+Step-by-step commands, why this helps, and how to watch memory: [`docs.md`](docs.md) section 12.
+Router mode stays available.
 
 ## Layout
 
 ```
 .gitlab-ci.yml              GitLab pipeline
-config/ap.config            AP trim, merged over board/config/cmcc_rax3000q.config
-files/                      rootfs overlay (90-ap-local first-boot defaults)
+docs.md                     how the port works: base, flash, NSS, Wi-Fi, memory, build
+files/                      rootfs overlay (90-ap-local first-boot defaults, root password)
 scripts/build.sh            full build (non-root)
-scripts/apply-ap.sh         AP trim + defaults + verification
+scripts/apply-ap.sh         first-boot defaults + .config verification
 scripts/ci-entry.sh         container entry (deps, user, build)
 scripts/docker-build.sh     local build in ubuntu:24.04
 scripts/deps.sh             host packages
@@ -174,5 +184,6 @@ Last base this repo was checked against (board patches, feeds, `.config` verific
 ## Credits and licence
 
 Board support: ruoshui66697 / azitak, built on kuncy7's NSS tree, mufeng05's PZ-L8 port and
-hzyitc's BDF/QSDK work (see [`board/README.en.md`](board/README.en.md)). GPL-2.0, like OpenWrt.
+hzyitc's BDF/QSDK work (see [`docs.md`](docs.md) and the
+[upstream board repo](https://github.com/ruoshui66697/openwrt-main-cmcc-rax3000q-618nss)). GPL-2.0, like OpenWrt.
 Not affiliated with CMCC or OpenWrt. Flashing is at your own risk.

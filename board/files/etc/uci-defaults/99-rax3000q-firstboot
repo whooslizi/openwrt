@@ -1,15 +1,14 @@
 #!/bin/sh
 # First-boot repair after a sysupgrade with "keep configuration".
 #
-# Three files can shadow the versions shipped in the squashfs after a
+# Two files can shadow the versions shipped in the squashfs after a
 # kept-config sysupgrade:
 #
 #   /etc/config/wireless  - was 0 bytes in the first image (in keep.d)
-#   /etc/rc.local         - had no qca-nss-netlink loader (in keep.d)
 #   apk distfeeds.list    - not in keep.d, but a hand-edited copy would be
 #                           restored from the overlay with the old mirror
 #
-# Fix all three here, at the end of uci-defaults (the 99- prefix), so a
+# Fix both here, at the end of uci-defaults (the 99- prefix), so a
 # kept-config upgrade ends up in the same state as a clean factory flash.
 # This script is removed by /etc/init.d/boot after it succeeds, and comes
 # back with every new image, so it runs again on the next upgrade.
@@ -56,26 +55,6 @@ if [ -s "$romdist" ] && ! grep -q 'mirrors.ustc.edu.cn' "$dist" 2>/dev/null; the
     mkdir -p "$(dirname "$dist")"
     cp "$romdist" "$dist"
     logger -t rax3000q-firstboot "restored the USTC apk mirror from /rom"
-fi
-
-# ------------------------------------------------------------- nss-netlink
-# qca-nss-netlink has no AUTOLOAD on purpose: /etc/modules.d would make
-# kmodloader pull qca-nss-drv in before the nss service arms a port.  Loading
-# it from rc.local (the very end of boot) is safe; without it nssinfo fails
-# every multicast group with -22 although the data plane forwards fine.
-rc=/etc/rc.local
-if [ -f "$rc" ] && ! grep -q 'qca-nss-netlink' "$rc"; then
-    tmp="$rc.tmp"
-    sed '/^[[:space:]]*exit 0/d' "$rc" > "$tmp"
-    cat >> "$tmp" <<'EOS'
-
-# Loaded here because kmodloader would do it too early (see the project docs).
-[ -e "/lib/modules/$(uname -r)/qca-nss-netlink.ko" ] && modprobe qca-nss-netlink 2>/dev/null
-exit 0
-EOS
-    mv "$tmp" "$rc"
-    chmod 755 "$rc" 2>/dev/null || true
-    logger -t rax3000q-firstboot "added the qca-nss-netlink loader to rc.local"
 fi
 
 exit 0

@@ -18,10 +18,9 @@
 #   2. files the baseline does not have           -> openwrt/tree/, copied in
 #      (Dosilicon backport, BDF package, SONiC fullcone kernel/userspace patches)
 #   3. patches into the installed feeds           -> openwrt/feeds/, copied after
-#      `feeds install` (luci-app-firewall fullcone UI + zh_Hans strings;
-#      nssinfo tolerant of subsystems the kernel did not build)
+#      `feeds install` (luci-app-firewall fullcone UI)
 #   4. the rootfs overlay                        -> files/, copied into the
-#      build tree's own files/ (wireless, apk mirror, first-boot repair, rc.local)
+#      build tree's own files/ (wireless, apk mirror, first-boot repair)
 #   5. the .config seed                           -> config/
 #   6. verification, so a missing piece fails here instead of after a build
 #
@@ -92,8 +91,8 @@ say "Copying files the baseline does not have"
 
 # ------------------------------------------------------------ 2b. rootfs overlay
 # OpenWrt copies the top-level files/ directory verbatim into the image.  It is
-# where the shipped wireless config, apk mirror, first-boot repair script and
-# nss-netlink loader live: none of them belong in the source tree itself.
+# where the shipped wireless config, apk mirror and first-boot repair script
+# live: none of them belong in the source tree itself.
 if [ -d "$HERE/files" ]; then
     say "Installing the rootfs overlay (files/)"
     mkdir -p "$OW/files"
@@ -102,7 +101,7 @@ if [ -d "$HERE/files" ]; then
           install -Dm644 "$f" "$OW/files/${f#./}"
           echo "  files/${f#./}"
       done )
-    chmod 755 "$OW/files/etc/rc.local" "$OW"/files/etc/uci-defaults/*
+    chmod 755 "$OW"/files/etc/uci-defaults/*
 fi
 
 # The board DTS must exist and must carry the NSS include: without the node
@@ -113,41 +112,10 @@ grep -q 'ipq5018-nss.dtsi' "$DTS" || { echo "ERROR: $DTS does not include ipq501
 
 # ---------------------------------------------------------------- 3. feeds
 say "Updating and installing feeds"
-# feeds.conf lists exactly four feeds: packages (sqm-scripts, tc), luci, the
-# nss feed, and argon (luci-theme-argon).  routing/telephony/video would be
-# ~60% of the clone for nothing.  feeds update uses -a so that every feed
-# declared below gets an index - a hand-maintained list here once forgot argon
-# and defconfig silently dropped luci-theme-argon.
-#
-# The git feeds use GitHub mirrors rather than git.openwrt.org: the Actions
-# runners reach github.com directly and git.openwrt.org over a much slower path
-# that occasionally stalls for tens of minutes (observed 2026-11-06: one run
-# spent 100 s here, the next was still cloning after 40 min).
-#
-# Argon is a src-link, not a src-git.  OpenWrt's include/scan.mk:77 strips
-# "/Makefile:.*" from each grep hit, which only works when the Makefile is in a
-# SUBDIRECTORY of the feed.  jerrykuku keeps it at the repository root, and its
-# trailing "# call BuildPackage - OpenWrt buildroot signature" comment then
-# survives as a whole line in FILELIST, making the next make fail with
-# "target pattern contains no '%'".  Staging the tarball one level down avoids
-# that; src-link also means no git pull and no extra clone.
-# Local (rax3000q-ap): Argon is opt-in (WITH_ARGON=1); the AP build drops it.
-WITH_ARGON=${WITH_ARGON:-0}
-ARGON_LOCAL="$OW/feeds/argon-local"
-ARGON_PKG="$ARGON_LOCAL/luci-theme-argon"
-if [ "$WITH_ARGON" = 1 ] && [ ! -f "$ARGON_PKG/Makefile" ]; then
-    say "Staging the Argon theme into a local src-link feed"
-    mkdir -p "$ARGON_PKG"
-    ARGON_TGZ="$OW/argon-theme.tar.gz"
-    run 300 curl -fsSL "https://codeload.github.com/jerrykuku/luci-theme-argon/tar.gz/refs/heads/master" -o "$ARGON_TGZ"
-    tar -xzf "$ARGON_TGZ" -C "$ARGON_PKG" --strip-components=1
-    rm -f "$ARGON_TGZ"
-    rm -rf "$ARGON_PKG/Screenshots" "$ARGON_PKG/tests" "$ARGON_PKG/docs" "$ARGON_PKG/.github"
-    echo "  staged: $ARGON_PKG"
-fi
-# src-link init creates feeds/argon as a symlink; a stale one must go first.
-[ ! -L "$OW/feeds/argon" ] || rm -f "$OW/feeds/argon"
-
+# feeds.conf lists three feeds: packages, luci and the nss feed.
+# routing/telephony/video would be ~60% of the clone for nothing.  The git
+# feeds use GitHub mirrors: git.openwrt.org has stalled for tens of minutes
+# on CI runners.
 FEEDS="$OW/feeds.conf"
 NSS_LINE=$(grep -m1 'nss-packages' "$OW/feeds.conf.default" 2>/dev/null || true)
 [ -n "$NSS_LINE" ] || {
@@ -158,14 +126,7 @@ cat > "$FEEDS" <<EOF
 src-git packages https://github.com/openwrt/packages.git
 src-git luci https://github.com/openwrt/luci.git
 $NSS_LINE
-# luci-theme-argon is not in the official luci feed.  jerrykuku's master has
-# ucode templates and is maintained against LuCI snapshot (PKG_RELEASE
-# 20261106); the sbwml fork targets the 25.12 branch instead.  It is staged
-# into feeds/argon-local/luci-theme-argon/ above (see the scan.mk note).
 EOF
-if [ "$WITH_ARGON" = 1 ]; then
-    echo "src-link argon $OW/feeds/argon-local" >> "$FEEDS"
-fi
 cat "$FEEDS"
 
 # A stalled clone should give up in a minute, not hold the runner for an hour.
@@ -189,7 +150,6 @@ ok=0
 for attempt in 1 2; do
     # A clone that died mid-way leaves a directory that is not a git checkout.
     # scripts/feeds then refuses to touch it, and the retry fails the same way.
-    # argon is a src-link (no .git); only the three git feeds need this check.
     for d in packages luci nss; do
         if [ -d "$OW/feeds/$d" ] && [ ! -d "$OW/feeds/$d/.git" ]; then
             echo "WARNING: feeds/$d is not a git checkout, removing it for a clean clone" >&2
@@ -226,20 +186,9 @@ while read -r kind name _rest; do
     echo "  feed index ok: $name"
 done < <(grep -vE '^[[:space:]]*(#|$)' "$FEEDS")
 
-# An index that exists but contains no packages is just as bad (this is what
-# the root-Makefile scan.mk bug produced before argon became a src-link).
-if [ "$WITH_ARGON" = 1 ]; then
-    grep -q '^Package: luci-theme-argon$' "$OW/feeds/argon.index" || {
-        echo "ERROR: argon feed index has no luci-theme-argon package" >&2
-        exit 1
-    }
-    echo "  feed index ok: argon (luci-theme-argon present)"
-fi
-
 # The SONiC fullcone LuCI patch belongs to luci-app-firewall, which only exists
 # once the luci feed has been cloned, so it has to be copied now rather than
-# with openwrt/tree/ above.  The Chinese strings are appended to the .po file:
-# a patch would not reach it because po/ is read outside the build directory.
+# with openwrt/tree/ above.
 LUCIFW="$OW/feeds/luci/applications/luci-app-firewall"
 if [ -d "$LUCIFW" ]; then
     say "Installing the fullcone LuCI integration"
@@ -247,34 +196,9 @@ if [ -d "$LUCIFW" ]; then
     for p in "$HERE"/openwrt/feeds/luci-app-firewall/patches/*.patch; do
         [ -f "$p" ] && install -m644 "$p" "$LUCIFW/patches/$(basename "$p")"
     done
-    ZH="$LUCIFW/po/zh_Hans/firewall.po"
-    if [ -f "$ZH" ]; then
-        sed '/^# BEGIN openwrt-sonic-fullcone$/,/^# END openwrt-sonic-fullcone$/d' \
-            "$ZH" > "$ZH.tmp" && mv "$ZH.tmp" "$ZH"
-        cat "$HERE/openwrt/feeds/luci-app-firewall/zh_Hans.po" >> "$ZH"
-        echo "  LuCI patch + zh_Hans strings installed"
-    else
-        echo "WARNING: $ZH not found - fullcone controls will be untranslated" >&2
-    fi
+    echo "  LuCI patch installed"
 else
     echo "ERROR: $LUCIFW missing after feeds install; fullcone LuCI UI unavailable" >&2
-    exit 1
-fi
-
-# Same story for the nssinfo fix: the patch belongs to the nss feed package
-# nss-userspace-oss, which only exists after the nss feed has been cloned.
-# It makes nssinfo skip netlink subsystems the kernel did not register and
-# fixes the SIGABRT on exit (see the patch header for details).
-NSSUSR="$OW/feeds/nss/nss-userspace-oss"
-if [ -d "$NSSUSR" ]; then
-    say "Installing the nssinfo feed patch"
-    install -dm755 "$NSSUSR/patches"
-    for p in "$HERE"/openwrt/feeds/nss-userspace-oss/patches/*.patch; do
-        [ -f "$p" ] && install -m644 "$p" "$NSSUSR/patches/$(basename "$p")"
-    done
-    echo "  nssinfo patch installed"
-else
-    echo "ERROR: $NSSUSR missing after feeds install; nssinfo fix unavailable" >&2
     exit 1
 fi
 
@@ -362,21 +286,15 @@ check 'CONFIG_NSS_MEM_PROFILE_LOW=y'
 # The nss feed is local to this project and is on no public OpenWrt mirror,
 # so leaving it at Y makes `apk update` report a missing index on every device.
 check 'CONFIG_FEED_nss=m'
-check 'CONFIG_PACKAGE_kmod-qca-nss-drv-netlink=y'
 # apk mirror: a SNAPSHOT image needs a mirror that carries snapshots/.
 check 'CONFIG_VERSION_REPO="https://mirrors.ustc.edu.cn/openwrt/snapshots"'
 check 'CONFIG_IMAGEOPT=y'
 check 'CONFIG_VERSIONOPT=y'
-if [ "$WITH_ARGON" = 1 ]; then check 'CONFIG_FEED_argon=m'; fi
-# LuCI + Chinese + UPnP + Argon
 check 'CONFIG_PACKAGE_luci=y'
-if [ "$WITH_ARGON" = 1 ]; then check 'CONFIG_PACKAGE_luci-theme-argon=y'; fi
-check 'CONFIG_PACKAGE_luci-app-upnp=y'
-check 'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y'
-# wpad-mbedtls is the full variant (802.11s mesh + 802.11v); only one
-# hostapd/supplicant provider may be selected - they conflict
-check 'CONFIG_PACKAGE_wpad-mbedtls=y'
-forbid 'CONFIG_PACKAGE_hostapd-mbedtls=y'
+# hostapd-mbedtls: full hostapd (WPA3, 802.11k/v/r), no supplicant.  Only one
+# hostapd/supplicant provider may be selected - they conflict.
+check 'CONFIG_PACKAGE_hostapd-mbedtls=y'
+forbid 'CONFIG_PACKAGE_wpad-mbedtls=y'
 forbid 'CONFIG_PACKAGE_wpad-mesh-mbedtls=y'
 forbid 'CONFIG_PACKAGE_wpad-basic-mbedtls=y'
 # nss-tools (the ipq807x/ipq60xx variant) is @BROKEN here and conflicts with
@@ -397,7 +315,6 @@ for f in \
   "$OW/files/etc/config/wireless" \
   "$OW/files/etc/uci-defaults/99-rax3000q-firstboot" \
   "$OW/files/etc/uci-defaults/16-rax3000q-fullcone" \
-  "$OW/files/etc/rc.local" \
   "$OW/target/linux/generic/hack-6.18/984-add-sonic-fullcone-support.patch" \
   "$OW/target/linux/generic/hack-6.18/987-sonic-fullcone-fix-races-and-drops.patch" \
   "$OW/package/network/config/firewall4/patches/001-sonic-fullcone.patch" \
@@ -432,8 +349,6 @@ grep -q 'caldata_extract "0:art" 0x26800 0x20000' "$CAL" ||
     { say2file "  MISSING  5 GHz caldata offset 0x26800"; missing=1; }
 grep -q 'config wifi-device' "$OW/files/etc/config/wireless" ||
     { say2file "  MISSING  radios in files/etc/config/wireless"; missing=1; }
-grep -q 'qca-nss-netlink' "$OW/files/etc/rc.local" ||
-    { say2file "  MISSING  qca-nss-netlink loader in files/etc/rc.local"; missing=1; }
 WIFI="$OW/files/etc/config/wireless"
 for k in ieee80211k rrm_neighbor_report bss_transition wnm_sleep_mode ieee80211r; do
     grep -q "option $k " "$WIFI" ||
@@ -441,15 +356,11 @@ for k in ieee80211k rrm_neighbor_report bss_transition wnm_sleep_mode ieee80211r
 done
 grep -q '^PKG_FIXUP:=autoreconf' "$OW/package/libs/libnftnl/Makefile" ||
     { say2file "  MISSING  PKG_FIXUP:=autoreconf in libnftnl (fullcone patch needs it)"; missing=1; }
-grep -q '^# BEGIN openwrt-sonic-fullcone' "$OW/feeds/luci/applications/luci-app-firewall/po/zh_Hans/firewall.po" ||
-    { say2file "  MISSING  fullcone zh_Hans strings in luci-app-firewall"; missing=1; }
 # The zone loop must store the bare value.  A quoted literal (fullcone='1')
 # survives into uci as three characters and fw4 parse_bool() rejects it, so
 # 'fullcone=1"' only matches the correct unquoted write.
 grep -q 'fullcone=1"' "$OW/files/etc/uci-defaults/16-rax3000q-fullcone" ||
     { say2file "  MISSING  unquoted zone fullcone enable in 16-rax3000q-fullcone"; missing=1; }
-grep -q 'return -ENOENT' "$OW/feeds/nss/nss-userspace-oss/patches/0040-nssinfo-tolerate-missing-nl-subsystems.patch" ||
-    { say2file "  MISSING  nssinfo -ENOENT fix in the nss feed patch"; missing=1; }
 DIST="$OW/files/etc/apk/repositories.d/distfeeds.list"
 grep -q 'mirrors.ustc.edu.cn/openwrt/snapshots' "$DIST" ||
     { say2file "  MISSING  USTC mirror in $DIST"; missing=1; }
@@ -470,9 +381,6 @@ while IFS= read -r want; do
         CONFIG_ATH11K_MEM_PROFILE_256M=*)
             grep -q 'config ATH11K_MEM_PROFILE_256M' "$OW/package/kernel/mac80211/ath.mk" 2>/dev/null ||
                 { say2file "  n/a      $(printf '%-46s' "$want") profile chosen at run time"; continue; } ;;
-        *argon*)
-            [ "$WITH_ARGON" = 1 ] ||
-                { say2file "  n/a      $(printf '%-46s' "$want") WITH_ARGON=0"; continue; } ;;
     esac
     if grep -qx "$want" "$OW/.config"; then
         say2file "  kept     $want"

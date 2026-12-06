@@ -148,13 +148,13 @@ index 067d2a5..791642a 100644
  	NAND_SIZE := 128m
 +	# upstream ships this device without DEVICE_PACKAGES, so a stock
 +	# image carries neither ath11k firmware nor the board's BDF.
-+	# wpad-mbedtls is the full wpad variant: 802.11s mesh is compiled in,
-+	# and the mesh variant maps to the full hostapd .config, so 11k/v/r
-+	# stay.  The other hostapd/wpad providers are excluded (they conflict).
++	# hostapd-mbedtls is the full hostapd (WPA3, 802.11k/v/r) without
++	# wpa_supplicant: this board is an AP, the supplicant only costs RAM.
++	# The other hostapd/wpad providers are excluded (they conflict).
 +	# USB/ext4 lines cancel subtarget DEFAULT_PACKAGES; no USB, rootfs UBIFS.
 +	DEVICE_PACKAGES := ath11k-firmware-ipq5018-qcn6122 \
 +		ipq-wifi-cmcc_rax3000q \
-+		-wpad-basic-mbedtls wpad-mbedtls \
++		-wpad-basic-mbedtls hostapd-mbedtls \
 +		-kmod-usb3 -kmod-usb-dwc3 -kmod-usb-dwc3-qcom \
 +		-e2fsprogs -kmod-fs-ext4 -losetup
  endef

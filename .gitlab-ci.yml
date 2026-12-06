@@ -1,11 +1,12 @@
 # CMCC RAX3000Q - OpenWrt main + NSS, AP-first build with router mode kept.
 # See README.md.
 #
-# Every push: quick check only (~10 min) - board patches, feeds, .config.
-# Full image:  Build > Pipelines > Run pipeline (PREPARE_ONLY=false, ~1.5-2.5 h).
+# Every push builds the full image (~1.5-2.5 h on the medium runner).
+# Quick check only: Build > Pipelines > Run pipeline with PREPARE_ONLY=true.
 #
-# Required for a full build (Settings > CI/CD > Variables, Masked, not Protected):
-#   WIFI_KEY   8-63 chars, no ' | \ characters
+# Settings > CI/CD > Variables (Masked; Protected only works on protected branches):
+#   WIFI_KEY        required, 8-63 chars, no ' | \ characters
+#   ROOT_PASSWORD   optional, root login password (only its hash goes in the image)
 #
 # Keep the project PRIVATE: the Wi-Fi key is baked into the image artifacts.
 
@@ -35,7 +36,7 @@ variables:
     value: "192.168.50.1"
     description: "Router LAN IP"
   COUNTRY:
-    value: "VN"
+    value: "NZ"
     description: "Wi-Fi regulatory country"
   GIT_DEPTH: "1"
   TZ: "Asia/Ho_Chi_Minh"
@@ -45,16 +46,12 @@ build:
   tags:
     - $RUNNER_TAG
   timeout: 3h
-  rules:
-    # pushes only verify the tree; full builds are started by hand
-    - if: $CI_PIPELINE_SOURCE == "push"
-      variables:
-        PREPARE_ONLY: "true"
-    - when: on_success
   cache:
     key: openwrt-dl-v1
     paths:
       - openwrt/dl/
+      # compiler cache (CONFIG_CCACHE): later builds reuse earlier objects
+      - openwrt/.ccache/
     when: always
   before_script:
     - |
@@ -72,7 +69,7 @@ build:
     - bash scripts/ci-entry.sh
   after_script:
     # hand the cache back so the runner can pack it
-    - chown -R root:root openwrt/dl 2>/dev/null || true
+    - chown -R root:root openwrt/dl openwrt/.ccache 2>/dev/null || true
   artifacts:
     name: "rax3000q-ap-$CI_PIPELINE_ID"
     when: always

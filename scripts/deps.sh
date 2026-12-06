@@ -13,5 +13,5 @@ $SUDO apt-get install -y -qq --no-install-recommends \
   python3 python3-dev python3-setuptools \
   rsync swig unzip zstd xz-utils bzip2 file wget curl ca-certificates \
   u-boot-tools device-tree-compiler perl patch time tzdata util-linux \
-  pkg-config diffutils findutils >/dev/null
+  pkg-config diffutils findutils openssl >/dev/null
 echo "host dependencies installed"

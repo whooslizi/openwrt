@@ -1,9 +1,9 @@
 #!/bin/bash
-# Apply the AP trim + local defaults to a tree that board/scripts/setup.sh has
-# already prepared and verified.
+# Install the local first-boot defaults into a tree that board/scripts/setup.sh
+# has already prepared, and check the final .config.
 #
-#   WIFI_KEY=... [WIFI_SSID=...] [LAN_IP=...] [COUNTRY=VN] [HOSTNAME=RAX3000Q] \
-#     scripts/apply-ap.sh /path/to/openwrt
+#   WIFI_KEY=... [WIFI_SSID=...] [LAN_IP=...] [COUNTRY=NZ] [ROUTER_HOSTNAME=RAX3000Q] \
+#     [ROOT_PASSWORD=...] scripts/apply-ap.sh /path/to/openwrt
 set -euo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -11,7 +11,7 @@ OW=$(cd "${1:?usage: $0 /path/to/openwrt}" && pwd)
 
 WIFI_SSID=${WIFI_SSID:-RAX3000Q}
 LAN_IP=${LAN_IP:-192.168.50.1}
-COUNTRY=${COUNTRY:-VN}
+COUNTRY=${COUNTRY:-NZ}
 HOSTNAME_=${ROUTER_HOSTNAME:-RAX3000Q}
 : "${WIFI_KEY:?set WIFI_KEY (8-63 chars) - CI variable or environment}"
 
@@ -25,20 +25,17 @@ for v in "$WIFI_KEY" "$WIFI_SSID" "$HOSTNAME_"; do
 done
 [ "${#WIFI_SSID}" -le 29 ] || { echo "ERROR: WIFI_SSID max 29 chars (5 GHz adds -5G)"; exit 1; }
 [[ "$LAN_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || { echo "ERROR: LAN_IP '$LAN_IP' is not an IPv4 address"; exit 1; }
-[[ "$COUNTRY" =~ ^[A-Z]{2}$ ]] || { echo "ERROR: COUNTRY must be a 2-letter code like VN"; exit 1; }
+[[ "$COUNTRY" =~ ^[A-Z]{2}$ ]] || { echo "ERROR: COUNTRY must be a 2-letter code like NZ"; exit 1; }
+
+# Optional root password: only its SHA-512 crypt hash goes into the image.
+ROOT_HASH=
+if [ -n "${ROOT_PASSWORD:-}" ]; then
+  ROOT_HASH=$(printf '%s\n' "$ROOT_PASSWORD" | openssl passwd -6 -stdin)
+  case "$ROOT_HASH" in '$6$'*) ;; *) echo "ERROR: could not hash ROOT_PASSWORD"; exit 1 ;; esac
+fi
 
 # sed replacement text: escape & (would expand to the match)
 esc() { printf '%s' "$1" | sed -e 's/[&]/\\&/g'; }
-
-# ---------------------------------------------------------------- .config
-echo "==> Merging config/ap.config into .config"
-syms=$(grep -oE 'CONFIG_[A-Za-z0-9_-]+' "$REPO/config/ap.config" | sort -u)
-for s in $syms; do
-  sed -i -E "/^(# )?${s}([= ]|$)/d" "$OW/.config"
-done
-cat "$REPO/config/ap.config" >> "$OW/.config"
-( cd "$OW" && make defconfig ) > "$OW/ap-defconfig.log" 2>&1 || {
-  tail -40 "$OW/ap-defconfig.log"; exit 1; }
 
 # ---------------------------------------------------------------- overlay
 echo "==> Installing AP overlay into files/"
@@ -54,8 +51,9 @@ sed -i \
   -e "s|@LAN_IP@|$LAN_IP|g" \
   -e "s|@COUNTRY@|$COUNTRY|g" \
   -e "s|@HOSTNAME@|$(esc "$HOSTNAME_")|g" \
+  -e "s|@ROOT_HASH@|$(esc "$ROOT_HASH")|g" \
   "$DEF"
-if grep -qE '@(WIFI_SSID|WIFI_KEY|LAN_IP|COUNTRY|HOSTNAME)@' "$DEF"; then
+if grep -qE '@(WIFI_SSID|WIFI_KEY|LAN_IP|COUNTRY|HOSTNAME|ROOT_HASH)@' "$DEF"; then
   echo "ERROR: placeholder left in $DEF"; exit 1
 fi
 grep -qF "key='$WIFI_KEY'" "$DEF" || { echo "ERROR: Wi-Fi key was not written correctly"; exit 1; }
@@ -87,21 +85,22 @@ else
 fi
 need 'CONFIG_ATH11K_NSS_MEM_PROFILE_256M=y'
 need 'CONFIG_NSS_MEM_PROFILE_LOW=y'
-need 'CONFIG_PACKAGE_wpad-mbedtls=y'
+need 'CONFIG_PACKAGE_hostapd-mbedtls=y'
 # router mode
 need 'CONFIG_PACKAGE_luci=y'
 need 'CONFIG_PACKAGE_firewall4=y'
 need 'CONFIG_PACKAGE_dnsmasq(-full)?=y'
 need 'CONFIG_PACKAGE_odhcpd-ipv6only=y'
 need 'CONFIG_PACKAGE_zram-swap=y'
-# trimmed
-forbid 'CONFIG_PACKAGE_luci-theme-argon=y'
+# RAM: nothing that only costs memory on an AP
+forbid 'CONFIG_PACKAGE_wpad-mbedtls=y'
 forbid 'CONFIG_PACKAGE_luci-app-upnp=y'
 forbid 'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y'
 forbid 'CONFIG_PACKAGE_sqm-scripts=y'
+forbid 'CONFIG_PACKAGE_kmod-qca-nss-drv-netlink=y'
 soft   'CONFIG_PACKAGE_miniupnpd=y'
 soft   'CONFIG_PACKAGE_tc-full=y'
 soft   'CONFIG_PACKAGE_iperf3=y'
 
 [ "$bad" = 0 ] || { echo "ERROR: .config is not what this build needs"; exit 1; }
-echo "==> AP trim applied: SSID $WIFI_SSID / ${WIFI_SSID}-5G, LAN $LAN_IP, country $COUNTRY"
+echo "==> AP defaults: SSID $WIFI_SSID / ${WIFI_SSID}-5G, LAN $LAN_IP, country $COUNTRY, root password $([ -n "$ROOT_HASH" ] && echo set || echo "not set")"
