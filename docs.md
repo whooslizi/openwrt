@@ -35,7 +35,7 @@ Contents:
 |---|---|---|
 | SoC | Qualcomm IPQ5018 | 2x Cortex-A53, plus the NSS network processor and a Q6 DSP for Wi-Fi firmware |
 | RAM | 256 MB | Linux sees about 172 MB once firmware regions are reserved |
-| Flash | 128 MB SPI-NAND | GigaDevice GD5F1GQ5REYIG **or** Dosilicon DS35Q1GA / DS35M1GA, depending on the unit |
+| Flash | 128 MB SPI-NAND | GigaDevice GD5F1GQ5REYIG **or** Dosilicon DS35Q1GA/DS35M1GA, depending on the unit |
 | Switch | QCA8337 | wan + lan1-3, one SGMII link to the SoC |
 | 2.4 GHz | IPQ5018 built-in radio | 2x2 Wi-Fi 6 |
 | 5 GHz | QCN6102 (ath11k calls it QCN6122) | 2x2 Wi-Fi 6 |
@@ -49,7 +49,7 @@ Three starting points were considered:
 
 | Option | Kernel | NSS offload | Result |
 |---|---|---|---|
-| OpenWrt main | 6.18 | **None.** `qca-nss-dp` / `qca-ssdk` were removed (PR #22381); ipq50xx uses the upstream `stmmac` Ethernet driver + DSA | Boots and has Wi-Fi once fixed, but no hardware acceleration |
+| OpenWrt main | 6.18 | **None.** `qca-nss-dp`/`qca-ssdk` were removed (PR #22381); ipq50xx uses the upstream `stmmac` Ethernet driver + DSA | Boots and has Wi-Fi once fixed, but no hardware acceleration |
 | OpenWrt 25.12 + mufeng05's NSS patches | 6.12 | Old-style `qca-nss-dp` + `qca-ssdk` | Not OpenWrt main, does not support this board, and the patch set does not carry over to main |
 | **kuncy7/openwrt-nss-edma `c3po-tag-8021q`** | 6.18 | NSS rebuilt on top of main's upstream drivers | **Used.** Tested by its author on 15+ IPQ5018 boards |
 
@@ -57,7 +57,7 @@ The kuncy7 tree is "OpenWrt main + NSS". Instead of bringing back the old
 Qualcomm Ethernet and switch drivers, it lets the NSS firmware take over
 main's own drivers:
 
-| Old NSS stack (25.12 era) | This base (main / 6.18) |
+| Old NSS stack (25.12 era) | This base (main/6.18) |
 |---|---|
 | `kmod-qca-nss-dp` (virtual `dp1`/`dp2` ports) | `kmod-qca-dwmac-nss`: the same NSS data-plane API, on top of `stmmac` |
 | `kmod-qca-ssdk` + swconfig | `qca8k` DSA + `qca-8021q` tagger; `qca-dsa-nss` gives each switch port a firmware VLAN interface |
@@ -213,7 +213,7 @@ driver exposes `wan` and `lan1-3` as normal interfaces. With NSS on:
   under a real download.
 - About 101 million IPv4 packets through the NSS with zero drops; about 0.26%
   of packets fall back to the CPU (connection setup and exceptions).
-- ECM: 71 accelerated connections (62 TCP / 9 UDP), 96000 stats requests,
+- ECM: 71 accelerated connections (62 TCP/9 UDP), 96000 stats requests,
   0 failures.
 
 The ceiling is **about 911 Mbit/s** of routed traffic: there is one SGMII link
@@ -244,7 +244,7 @@ separate causes, and any one of them is enough to break it:
 |---|---|---|
 | 1 | The DTS disables the radios: `//256M RAM is too small for ath11k`. Upstream builds ath11k with its 512 MB memory settings, which would run a 256 MB board out of memory. | No `phy`, no `wlan` |
 | 2 | `Device/cmcc_rax3000q` in `ipq50xx.mk` has no `DEVICE_PACKAGES`. Other ipq50xx boards in the same file have them; this one was left out. | No ath11k firmware and no board data file in the image |
-| 3 | The DTS points the radios at `q6_wcss_pd1` / `q6_wcss_pd2`. These labels no longer exist on 6.18: the Q6 is now one remoteproc. | `dtc`: `Reference to non-existent node or label "q6_wcss_pd1"` |
+| 3 | The DTS points the radios at `q6_wcss_pd1`/`q6_wcss_pd2`. These labels no longer exist on 6.18: the Q6 is now one remoteproc. | `dtc`: `Reference to non-existent node or label "q6_wcss_pd1"` |
 | 4 | `11-ath11k-caldata` has no `cmcc,rax3000q` case, so it hits `*) exit 1`. On 6.18, ath11k refuses to start an AHB radio without its cal file. | `Could not find firmware .../cal-ahb-*.bin`, probe fails with `-12` |
 | 5 | The first image shipped a 0-byte `/etc/config/wireless`. | Radios probe but nothing broadcasts |
 
@@ -262,11 +262,10 @@ In `0001` (`ipq5018-rax3000q.dts`):
   (with reset GPIO 27).
 - New reserved memory for the 5 GHz radio: `q6_region_qcn6122_1` (13 MiB at
   `0x4d200000`) and `m3_dump_qcn6122_1` (1 MiB at `0x4df00000`), wired with
-  `memory-region` / `memory-region-names`. This replaces `bdf-addr` /
-  `m3-dump-addr`. Other 256 MB boards in the base (EX511 v2, AX3000T v2) use
+  `memory-region`/`memory-region-names`. This replaces `bdf-addr`/`m3-dump-addr`. Other 256 MB boards in the base (EX511 v2, AX3000T v2) use
   the same layout.
 - `qcom,ath11k-fw-memory-mode` 1 → **2**: fewer firmware VDEVs (virtual
-  interfaces) and peers, less memory. Mode 1 allows 8 VDEVs / 128 peers. The
+  interfaces) and peers, less memory. Mode 1 allows 8 VDEVs/128 peers. The
   NSS Wi-Fi path on 256 MB boards expects mode 2.
 - `qcom,calibration-variant = "CMCC-RAX3000Q"` stays: it selects this board's
   entry in the board data file.
@@ -351,7 +350,7 @@ there, and fails unless it added exactly two cases.
 The choices:
 
 1. `wpad-basic-mbedtls` (OpenWrt default): no 802.11v. `hostapd -t` rejects
-   `bss_transition` / `wnm_sleep_mode`.
+   `bss_transition`/`wnm_sleep_mode`.
 2. **`hostapd-mbedtls`** (this repo): the full feature set (WPA3/SAE,
    802.11k/v/r) without wpa_supplicant. The board author ran this on the
    device before switching to wpad for mesh.
@@ -363,7 +362,7 @@ The choices:
 Both access points run in one hostapd process (`hostapd -s -g`); each radio
 keeps its own 802.11k neighbour table.
 
-### Roaming: 802.11k / v / r
+### Roaming: 802.11k/v/r
 
 Set on both access points: `ieee80211k`, `rrm_neighbor_report`,
 `rrm_beacon_report` (11k); `bss_transition`, `wnm_sleep_mode` (11v);
@@ -442,11 +441,11 @@ savings:
 | `coherent_pool` 2M → 512K | DTS boot args | About 8 MB (the old firmware loader that needed it is gone; 2M really cost three 2 MiB pools, one doubled) |
 | NSS region 16 → 8 MiB | DTS | 8 MiB |
 | No `ATH_DEBUG` | config | ath11k debug memory |
-| No USB / ext4 / losetup | `DEVICE_PACKAGES` with `-` entries | About 1 MiB resident: the ipq50xx defaults add them, but this board has no USB and uses UBIFS |
+| No USB/ext4/losetup | `DEVICE_PACKAGES` with `-` entries | About 1 MiB resident: the ipq50xx defaults add them, but this board has no USB and uses UBIFS |
 | No JFFS2, no BPF syscall/JIT | `0003-kernel-config-trim.patch` | About 0.6-0.8 MiB of kernel. Nothing here uses them; classic BPF stays for socket filters |
 | zram swap | config | Compressed swap in RAM for peaks |
 | `hostapd-mbedtls` instead of `wpad-mbedtls` | `0001`, config | About 3 MiB: no wpa_supplicant |
-| No nssinfo / `qca-nss-netlink` | config | The netlink module is no longer loaded at boot |
+| No nssinfo/`qca-nss-netlink` | config | The netlink module is no longer loaded at boot |
 | No UPnP, SQM (+ NSS qdisc modules), iperf3, Chinese packs, Argon | config | Daemons and modules an AP does not need |
 
 Measured with the upstream board build (before the last three rows): about
@@ -520,7 +519,7 @@ Compared with the upstream board repo, the seed config
 |---|---|---|
 | Hostname | `RAX3000Q` | `ROUTER_HOSTNAME` |
 | LAN IP | `192.168.50.1` | `LAN_IP` |
-| SSIDs | `RAX3000Q` / `RAX3000Q-5G` | `WIFI_SSID` |
+| SSIDs | `RAX3000Q`/`RAX3000Q-5G` | `WIFI_SSID` |
 | Security | WPA2/WPA3 mixed (`sae-mixed`) | `WIFI_KEY` (required) |
 | Country | `NZ` | `COUNTRY` |
 | 2.4 GHz | auto channel, HE20 | LuCI |
@@ -559,7 +558,7 @@ anything else runs. Router mode then adds work that grows with use:
   an entry. A busy home network (phones, streaming, games, P2P) keeps
   thousands open, and fullcone NAT keeps mappings alive longer.
 - **ECM and the NSS firmware**: each offloaded connection also takes space in
-  the NSS rule tables (512 IPv4 / 512 IPv6 by default). Connections over that
+  the NSS rule tables (512 IPv4/512 IPv6 by default). Connections over that
   fall back to the CPU.
 - **dnsmasq, odhcpd and firewall4**: DNS cache, DHCP leases, and the
   nftables ruleset.
@@ -583,6 +582,29 @@ does NAT, firewall, DHCP and DNS. On this box that means:
 What is left is the job this hardware does well: two Wi-Fi 6 radios with the
 NSS Wi-Fi offload.
 
+### Why the image still ships in router mode
+
+The image is still built to start as a router, on purpose. A router out of
+the box is easy to set up: it has a fixed address (`192.168.50.1`) and its
+own DHCP server, so you plug a computer into a LAN port (or join its Wi-Fi),
+get an address, and open LuCI. That works with nothing else connected.
+
+If it were built as an AP from the start, there would be no easy first
+login:
+
+- it would have no address of its own until the main router gave it one,
+  so you would first have to find it in the main router's client list;
+- with no main router connected, or a misconfigured one, it would have no
+  address at all, and the only way in would be a reset or the serial
+  console;
+- a wrong guess in the build settings (LAN range, gateway) could leave it
+  unreachable after flashing.
+
+So the build keeps router mode as a safe starting point that always lets you
+in, and you switch it to AP mode yourself in a couple of minutes once it is
+running. If anything goes wrong, `firstboot -y && reboot` brings back the
+reachable router-mode defaults.
+
 ### Switching to AP mode
 
 Plug a cable from your main router into one of the **LAN** ports (not WAN).
@@ -604,7 +626,7 @@ reboot
 
 After the reboot the router is no longer at `192.168.50.1`: find its new
 address in the main router's list of clients. A static address (keep
-`proto='static'`, set `ipaddr` in the main network and `gateway` / `dns` to
+`proto='static'`, set `ipaddr` in the main network and `gateway`/`dns` to
 the main router) is easier to find later.
 
 To go back to router mode, re-enable the three services and restore the

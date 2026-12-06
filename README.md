@@ -1,6 +1,6 @@
 # rax3000q-ap
 
-OpenWrt **main** (kernel 6.18 + Qualcomm NSS offload) for the **CMCC RAX3000Q / RAX3000-QY**
+OpenWrt **main** (kernel 6.18 + Qualcomm NSS offload) for the **CMCC RAX3000Q/RAX3000-QY**
 (IPQ5018 + QCA8337 + QCN6102, 256 MB RAM, 128 MB SPI-NAND), built as an **AP-first image that
 keeps router mode**: both radios working, LuCI, firewall, DHCP/DNS, without the extras that only
 eat RAM on a 256 MB board.
@@ -15,23 +15,23 @@ fixes both; this repo wraps it in a reproducible build with CI.
 |---|---|
 | Base | [kuncy7/openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma) `c3po-tag-8021q` (OpenWrt main + NSS on 6.18) |
 | Board support | vendored from [ruoshui66697/openwrt-main-cmcc-rax3000q-618nss](https://github.com/ruoshui66697/openwrt-main-cmcc-rax3000q-618nss), see [`board/UPSTREAM`](board/UPSTREAM) |
-| Flash | GigaDevice **and** Dosilicon DS35Q1GA / DS35M1GA SPI-NAND |
+| Flash | GigaDevice **and** Dosilicon DS35Q1GA/DS35M1GA SPI-NAND |
 | Wi-Fi | both radios, ath11k on the 256 MB memory profile, NSS Wi-Fi offload, `hostapd-mbedtls` (WPA3, 802.11k/v/r, no supplicant) |
 | Router mode | LuCI (English, bootstrap theme), firewall4, dnsmasq, odhcpd, fullcone NAT |
 | RAM helpers | zram swap, no USB/ext4 modules |
-| Removed | Argon theme, Chinese language packs, UPnP, SQM, iperf3, nssinfo, wpa_supplicant / mesh |
+| Removed | Argon theme, Chinese language packs, UPnP, SQM, iperf3, nssinfo, wpa_supplicant/mesh |
 
 First boot defaults (set once, never re-applied over your LuCI changes):
 
 | Setting | Default | Change with |
 |---|---|---|
 | LAN IP | `192.168.50.1` | `LAN_IP` |
-| SSIDs | `RAX3000Q` / `RAX3000Q-5G` | `WIFI_SSID` |
+| SSIDs | `RAX3000Q`/`RAX3000Q-5G` | `WIFI_SSID` |
 | Wi-Fi security | WPA2/WPA3 mixed (`sae-mixed`) | `WIFI_KEY` (required) |
 | Country | `NZ` | `COUNTRY` |
 | Root password | none (set in LuCI) | `ROOT_PASSWORD` |
 | 5 GHz | ch 149, HE80 (no DFS wait, highest NZ power limit) | LuCI |
-| Timezone / hostname | Asia/Ho Chi Minh / `RAX3000Q` | `ROUTER_HOSTNAME` |
+| Timezone/hostname | Asia/Ho Chi Minh/`RAX3000Q` | `ROUTER_HOSTNAME` |
 
 > **Keep your repo private.** The Wi-Fi key is baked into the image, so anyone who can download
 > the build artifacts can read it.
@@ -54,7 +54,7 @@ Default runner is `saas-linux-medium-amd64` (4 vCPU, 50 GB). Hosted jobs are kil
 **3 hours** and use compute minutes (medium costs 2× per minute; check *Usage Quotas*). If either
 bites, register your own runner (Docker executor) and set `RUNNER_TAG` to its tag.
 
-### Locally (Docker / Podman)
+### Locally (Docker/Podman)
 
 Needs ~30 GB free and a few hours on 4 cores.
 
@@ -124,9 +124,9 @@ Then check:
 
 ```sh
 dmesg | grep -i 'spi-nand'   # flash chip found, 128 MiB
-iw dev                        # two phys / two APs
+iw dev                        # two phys/two APs
 free -m                       # available should stay well above 20 MB
-logread | grep -i ath11k      # no "failed to load board data" / -110 errors
+logread | grep -i ath11k      # no "failed to load board data"/-110 errors
 ```
 
 **3. Flash** (same U-Boot session after a reset):
@@ -155,8 +155,13 @@ low and fragments. It is reliable as an **access point behind your main router**
 3. Add a weekly reboot (System → Scheduled Tasks):
    `0 4 * * 1 sleep 70 && touch /etc/banner && reboot`
 
+The image still starts in router mode on purpose: with its own address (`192.168.50.1`) and DHCP
+server, you can plug in a computer and reach LuCI with nothing else connected. Built as an AP from the
+start, it would have no address until a main router gave it one, and a bad setting could leave it
+unreachable. Set it up first, then switch it to AP mode yourself.
+
 Step-by-step commands, why this helps, and how to watch memory: [`docs.md`](docs.md) section 12.
-Router mode stays available.
+Router mode stays available (`firstboot -y && reboot` brings the defaults back).
 
 ## Layout
 
@@ -183,7 +188,7 @@ Last base this repo was checked against (board patches, feeds, `.config` verific
 
 ## Credits and licence
 
-Board support: ruoshui66697 / azitak, built on kuncy7's NSS tree, mufeng05's PZ-L8 port and
+Board support: ruoshui66697/azitak, built on kuncy7's NSS tree, mufeng05's PZ-L8 port and
 hzyitc's BDF/QSDK work (see [`docs.md`](docs.md) and the
 [upstream board repo](https://github.com/ruoshui66697/openwrt-main-cmcc-rax3000q-618nss)). GPL-2.0, like OpenWrt.
 Not affiliated with CMCC or OpenWrt. Flashing is at your own risk.

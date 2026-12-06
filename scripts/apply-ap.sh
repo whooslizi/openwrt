@@ -103,4 +103,4 @@ soft   'CONFIG_PACKAGE_tc-full=y'
 soft   'CONFIG_PACKAGE_iperf3=y'
 
 [ "$bad" = 0 ] || { echo "ERROR: .config is not what this build needs"; exit 1; }
-echo "==> AP defaults: SSID $WIFI_SSID / ${WIFI_SSID}-5G, LAN $LAN_IP, country $COUNTRY, root password $([ -n "$ROOT_HASH" ] && echo set || echo "not set")"
+echo "==> AP defaults: SSID $WIFI_SSID/${WIFI_SSID}-5G, LAN $LAN_IP, country $COUNTRY, root password $([ -n "$ROOT_HASH" ] && echo set || echo "not set")"
