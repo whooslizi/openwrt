@@ -465,6 +465,15 @@ say2file ""
 say2file "seed fragment vs .config (DROPPED = kconfig did not keep it):"
 while IFS= read -r want; do
     case "$want" in \#*|'') continue ;; esac
+    # Seed lines this run does not use are not drops.
+    case "$want" in
+        CONFIG_ATH11K_MEM_PROFILE_256M=*)
+            grep -q 'config ATH11K_MEM_PROFILE_256M' "$OW/package/kernel/mac80211/ath.mk" 2>/dev/null ||
+                { say2file "  n/a      $(printf '%-46s' "$want") profile chosen at run time"; continue; } ;;
+        *argon*)
+            [ "$WITH_ARGON" = 1 ] ||
+                { say2file "  n/a      $(printf '%-46s' "$want") WITH_ARGON=0"; continue; } ;;
+    esac
     if grep -qx "$want" "$OW/.config"; then
         say2file "  kept     $want"
     else

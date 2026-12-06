@@ -53,13 +53,6 @@ Default runner is `saas-linux-medium-amd64` (4 vCPU, 50 GB). Hosted jobs are kil
 **3 hours** and use compute minutes (medium costs 2× per minute; check *Usage Quotas*). If either
 bites, register your own runner (Docker executor) and set `RUNNER_TAG` to its tag.
 
-### GitHub Actions
-
-1. Push to a **private** GitHub repo.
-2. **Settings → Secrets and variables → Actions**: add secret `WIFI_KEY`.
-3. **Actions → Build RAX3000Q AP image → Run workflow**.
-4. Download the `rax3000q-ap-N` artifact.
-
 ### Locally (Docker / Podman)
 
 Needs ~30 GB free and a few hours on 4 cores.
@@ -159,7 +152,6 @@ Router mode stays one click away.
 
 ```
 .gitlab-ci.yml              GitLab pipeline
-.github/workflows/build.yml GitHub Actions workflow
 config/ap.config            AP trim, merged over board/config/cmcc_rax3000q.config
 files/                      rootfs overlay (90-ap-local first-boot defaults)
 scripts/build.sh            full build (non-root)
