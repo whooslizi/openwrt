@@ -518,7 +518,7 @@ Compared with the upstream board repo, the seed config
 | Setting | Default | Build variable |
 |---|---|---|
 | Hostname | `RAX3000Q` | `ROUTER_HOSTNAME` |
-| LAN IP | `192.168.50.1` | `LAN_IP` |
+| LAN IP | `36.36.36.1` (/24) | `LAN_IP` |
 | SSIDs | `RAX3000Q`/`RAX3000Q-5G` | `WIFI_SSID` |
 | Security | WPA2/WPA3 mixed (`sae-mixed`) | `WIFI_KEY` (required) |
 | Country | `NZ` | `COUNTRY` |
@@ -526,6 +526,12 @@ Compared with the upstream board repo, the seed config
 | 5 GHz | channel 149, HE80 | LuCI |
 | Root password | none | `ROOT_PASSWORD` (optional) |
 | Timezone | Asia/Ho Chi Minh | — |
+
+`36.36.36.1` is a joke default, not a private address: `36.0.0.0/8` belongs
+to real networks on the internet (APNIC). It works as a LAN, but devices
+behind the router can no longer reach real hosts in `36.36.36.0/24`, since
+those addresses now point at the LAN. For a normal setup, build with a private
+`LAN_IP` such as `192.168.50.1` (or change it in LuCI).
 
 It runs once. A marker (`system.ap_local_done`) stops later upgrades from
 overwriting changes made in LuCI.
@@ -585,7 +591,7 @@ NSS Wi-Fi offload.
 ### Why the image still ships in router mode
 
 The image is still built to start as a router, on purpose. A router out of
-the box is easy to set up: it has a fixed address (`192.168.50.1`) and its
+the box is easy to set up: it has a fixed address (`36.36.36.1`) and its
 own DHCP server, so you plug a computer into a LAN port (or join its Wi-Fi),
 get an address, and open LuCI. That works with nothing else connected.
 
@@ -624,7 +630,7 @@ for s in dnsmasq odhcpd firewall; do /etc/init.d/$s disable; /etc/init.d/$s stop
 reboot
 ```
 
-After the reboot the router is no longer at `192.168.50.1`: find its new
+After the reboot the router is no longer at `36.36.36.1`: find its new
 address in the main router's list of clients. A static address (keep
 `proto='static'`, set `ipaddr` in the main network and `gateway`/`dns` to
 the main router) is easier to find later.

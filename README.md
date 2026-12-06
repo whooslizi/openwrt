@@ -25,7 +25,7 @@ First boot defaults (set once, never re-applied over your LuCI changes):
 
 | Setting | Default | Change with |
 |---|---|---|
-| LAN IP | `192.168.50.1` | `LAN_IP` |
+| LAN IP | `36.36.36.1` | `LAN_IP` |
 | SSIDs | `RAX3000Q`/`RAX3000Q-5G` | `WIFI_SSID` |
 | Wi-Fi security | WPA2/WPA3 mixed (`sae-mixed`) | `WIFI_KEY` (required) |
 | Country | `NZ` | `COUNTRY` |
@@ -75,7 +75,7 @@ On a plain Ubuntu/Debian box without containers: `scripts/deps.sh`, then as a **
 |---|---|---|
 | `WIFI_KEY` | — | **required**, 8–63 chars, no `'` `\|` `\` |
 | `WIFI_SSID` | `RAX3000Q` | max 29 chars, 5 GHz gets `-5G` |
-| `LAN_IP` | `192.168.50.1` | |
+| `LAN_IP` | `36.36.36.1` | a public range, for fun: real `36.36.36.x` hosts become unreachable from the LAN; use `192.168.x.1` for a normal setup |
 | `COUNTRY` | `NZ` | 2-letter Wi-Fi regulatory code |
 | `ROOT_PASSWORD` | — | optional; only its SHA-512 hash goes into the image |
 | `ROUTER_HOSTNAME` | `RAX3000Q` | |
@@ -139,7 +139,7 @@ reset
 
 Write only `rootfs`. Never touch `0:APPSBL` (U-Boot) or `0:ART`.
 
-**4. First login:** `http://192.168.50.1`, set a root password. Later updates:
+**4. First login:** `http://36.36.36.1`, set a root password. Later updates:
 `sysupgrade -n openwrt-...-sysupgrade.bin` (or keep settings without `-n`).
 
 ## Recommended: use it as an AP, reboot weekly
@@ -155,7 +155,7 @@ low and fragments. It is reliable as an **access point behind your main router**
 3. Add a weekly reboot (System → Scheduled Tasks):
    `0 4 * * 1 sleep 70 && touch /etc/banner && reboot`
 
-The image still starts in router mode on purpose: with its own address (`192.168.50.1`) and DHCP
+The image still starts in router mode on purpose: with its own address (`36.36.36.1`) and DHCP
 server, you can plug in a computer and reach LuCI with nothing else connected. Built as an AP from the
 start, it would have no address until a main router gave it one, and a bad setting could leave it
 unreachable. Set it up first, then switch it to AP mode yourself.

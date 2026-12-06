@@ -33,7 +33,7 @@ variables:
     value: "RAX3000Q"
     description: "2.4 GHz SSID; 5 GHz gets -5G"
   LAN_IP:
-    value: "192.168.50.1"
+    value: "36.36.36.1"
     description: "Router LAN IP"
   COUNTRY:
     value: "NZ"

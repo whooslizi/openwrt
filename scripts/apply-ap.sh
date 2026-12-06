@@ -10,7 +10,7 @@ REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OW=$(cd "${1:?usage: $0 /path/to/openwrt}" && pwd)
 
 WIFI_SSID=${WIFI_SSID:-RAX3000Q}
-LAN_IP=${LAN_IP:-192.168.50.1}
+LAN_IP=${LAN_IP:-36.36.36.1}
 COUNTRY=${COUNTRY:-NZ}
 HOSTNAME_=${ROUTER_HOSTNAME:-RAX3000Q}
 : "${WIFI_KEY:?set WIFI_KEY (8-63 chars) - CI variable or environment}"
