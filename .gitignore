@@ -1,4 +1,5 @@
 /openwrt/
+/firmware_qca-wireless/
 /out/
 *.bin
 *.ubi

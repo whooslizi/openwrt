@@ -4,8 +4,11 @@
 #   WIFI_KEY='your-key' scripts/build.sh
 #
 # Env:
-#   BASE_REPO     default https://github.com/kuncy7/openwrt-nss-edma.git
-#   BASE_REF      default c3po-tag-8021q (branch, tag or commit)
+#   FLAVOR        nss (default): kuncy7/openwrt-nss-edma + board/ (NSS offload)
+#                 upstream: openwrt/openwrt main + the rax3000q PR branches,
+#                 no NSS (scripts/setup-upstream.sh; FORK_REPO, FORK_BRANCHES, BDF_URL)
+#   BASE_REPO     default per FLAVOR: kuncy7/openwrt-nss-edma or openwrt/openwrt
+#   BASE_REF      default per FLAVOR: c3po-tag-8021q or main (branch, tag or commit)
 #   PREPARE_ONLY  true = stop after the tree + .config are verified
 #   JOBS          default nproc+1
 #   WIFI_KEY / WIFI_SSID / LAN_IP / COUNTRY / ROUTER_HOSTNAME -> scripts/apply-ap.sh
@@ -16,15 +19,22 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OW="$REPO/openwrt"
 OUT="$REPO/out"
-BASE_REPO=${BASE_REPO:-https://github.com/kuncy7/openwrt-nss-edma.git}
-BASE_REF=${BASE_REF:-c3po-tag-8021q}
+FLAVOR=${FLAVOR:-nss}
+case "$FLAVOR" in
+  nss)      BASE_REPO=${BASE_REPO:-https://github.com/kuncy7/openwrt-nss-edma.git}
+            BASE_REF=${BASE_REF:-c3po-tag-8021q} ;;
+  upstream) BASE_REPO=${BASE_REPO:-https://github.com/openwrt/openwrt.git}
+            BASE_REF=${BASE_REF:-main} ;;
+  *) echo "ERROR: FLAVOR must be nss or upstream (got '$FLAVOR')"; exit 1 ;;
+esac
+export FLAVOR BASE_REF
 JOBS=${JOBS:-$(( $(nproc) + 1 ))}
 mkdir -p "$OUT"
 
 step() { printf '\n\033[1m==> [%s] %s\033[0m\n' "$(date +%H:%M:%S)" "$*"; }
 
 # ---------------------------------------------------------------- base tree
-step "Fetching base tree $BASE_REPO @ $BASE_REF"
+step "Fetching base tree $BASE_REPO @ $BASE_REF (FLAVOR=$FLAVOR)"
 # openwrt/dl may already exist from a cache, so init in place.
 if [ ! -d "$OW/.git" ]; then
   mkdir -p "$OW"
@@ -34,12 +44,18 @@ fi
 git -C "$OW" remote set-url origin "$BASE_REPO"
 git -C "$OW" fetch -q --depth 1 origin "$BASE_REF"
 git -C "$OW" checkout -q -f FETCH_HEAD
-git -C "$OW" log -1 --format='base %H  %ci  %s' | tee "$OUT/base.txt"
-cat "$REPO/board/UPSTREAM" | sed 's/^/board /' | tee -a "$OUT/base.txt"
+git -C "$OW" log -1 --format="base %H  %ci  %s  (FLAVOR=$FLAVOR)" | tee "$OUT/base.txt"
 
 # ---------------------------------------------------------------- board + AP
-step "Board support (board/scripts/setup.sh)"
-RESEED=1 bash "$REPO/board/scripts/setup.sh" "$OW" 2>&1 | tee "$OUT/setup.log"
+if [ "$FLAVOR" = upstream ]; then
+  step "Upstream PR branches + BDF (scripts/setup-upstream.sh)"
+  bash "$REPO/scripts/setup-upstream.sh" "$OW" 2>&1 | tee "$OUT/setup.log"
+  git -C "$OW" log -1 --format='tree %H  %s' | tee -a "$OUT/base.txt"
+else
+  sed 's/^/board /' "$REPO/board/UPSTREAM" | tee -a "$OUT/base.txt"
+  step "Board support (board/scripts/setup.sh)"
+  RESEED=1 bash "$REPO/board/scripts/setup.sh" "$OW" 2>&1 | tee "$OUT/setup.log"
+fi
 
 step "AP trim (scripts/apply-ap.sh)"
 bash "$REPO/scripts/apply-ap.sh" "$OW" 2>&1 | tee "$OUT/apply.log"

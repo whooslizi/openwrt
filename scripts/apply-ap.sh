@@ -3,7 +3,7 @@
 # has already prepared, and check the final .config.
 #
 #   WIFI_KEY=... [WIFI_SSID=...] [LAN_IP=...] [COUNTRY=NZ] [ROUTER_HOSTNAME=RAX3000Q] \
-#     [ROOT_PASSWORD=...] scripts/apply-ap.sh /path/to/openwrt
+#     [ROOT_PASSWORD=...] [FLAVOR=nss|upstream] scripts/apply-ap.sh /path/to/openwrt
 set -euo pipefail
 
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -78,13 +78,20 @@ soft() {
 need 'CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_cmcc_rax3000q=y'
 need 'CONFIG_PACKAGE_ath11k-firmware-ipq5018-qcn6122=y'
 need 'CONFIG_PACKAGE_ipq-wifi-cmcc_rax3000q=y'
-if grep -q 'config ATH11K_MEM_PROFILE_256M' "$OW/package/kernel/mac80211/ath.mk" 2>/dev/null; then
-  need 'CONFIG_ATH11K_MEM_PROFILE_256M=y'
+if [ "${FLAVOR:-nss}" = upstream ]; then
+  # openwrt PR #21495: the smallbuffers variant replaces kmod-ath11k
+  need 'CONFIG_PACKAGE_kmod-ath11k-smallbuffers=y'
+  forbid 'CONFIG_PACKAGE_kmod-ath11k=y'
+  need 'CONFIG_PACKAGE_kmod-ath11k-ahb=y'
 else
-  echo "  ok        ath11k memory profile: chosen at run time (256M on 256 MB RAM)"
+  if grep -q 'config ATH11K_MEM_PROFILE_256M' "$OW/package/kernel/mac80211/ath.mk" 2>/dev/null; then
+    need 'CONFIG_ATH11K_MEM_PROFILE_256M=y'
+  else
+    echo "  ok        ath11k memory profile: chosen at run time (256M on 256 MB RAM)"
+  fi
+  need 'CONFIG_ATH11K_NSS_MEM_PROFILE_256M=y'
+  need 'CONFIG_NSS_MEM_PROFILE_LOW=y'
 fi
-need 'CONFIG_ATH11K_NSS_MEM_PROFILE_256M=y'
-need 'CONFIG_NSS_MEM_PROFILE_LOW=y'
 need 'CONFIG_PACKAGE_hostapd-mbedtls=y'
 # router mode
 need 'CONFIG_PACKAGE_luci=y'
@@ -98,6 +105,8 @@ forbid 'CONFIG_PACKAGE_luci-app-upnp=y'
 forbid 'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y'
 forbid 'CONFIG_PACKAGE_sqm-scripts=y'
 forbid 'CONFIG_PACKAGE_kmod-qca-nss-drv-netlink=y'
+forbid 'CONFIG_PACKAGE_kmod-usb3=y'
+forbid 'CONFIG_PACKAGE_kmod-fs-ext4=y'
 soft   'CONFIG_PACKAGE_miniupnpd=y'
 soft   'CONFIG_PACKAGE_tc-full=y'
 soft   'CONFIG_PACKAGE_iperf3=y'

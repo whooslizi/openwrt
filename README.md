@@ -36,6 +36,19 @@ First boot defaults (set once, never re-applied over your LuCI changes):
 > **Keep your repo private.** The Wi-Fi key is baked into the image, so anyone who can download
 > the build artifacts can read it.
 
+## Flavors
+
+| `FLAVOR` | Base | For |
+|---|---|---|
+| `nss` (default) | the NSS tree above + [`board/`](board/) | daily use: NSS offload, fullcone NAT |
+| `upstream` | [openwrt/openwrt](https://github.com/openwrt/openwrt) `main` + the rax3000q PR branches from [whooslizi/openwrt](https://github.com/whooslizi/openwrt) (`rax3000q-dosilicon`, `rax3000q-wifi` = [#21495](https://github.com/openwrt/openwrt/pull/21495) smallbuffers + Wi-Fi on), BDFs from the `rax3000q-bdf` branch of [whooslizi/firmware_qca-wireless](https://github.com/whooslizi/firmware_qca-wireless) | a test image to collect boot/Wi-Fi/memory data for the upstream PRs; no NSS, no fullcone |
+
+Both get the same AP trim (no USB/ext4/JFFS2/BPF JIT, `hostapd-mbedtls`) and first-boot defaults.
+`upstream` does its setup in [`scripts/setup-upstream.sh`](scripts/setup-upstream.sh), which merges
+the branches into current `main`; a branch that no longer merges fails the job in the setup step.
+Boot its initramfs first. kmods from the official snapshot feeds will not load on either flavor
+(different kernel config).
+
 ## Build
 
 Every route runs the same scripts: `board/scripts/setup.sh` (board patches, feeds, verification),
@@ -46,9 +59,10 @@ then `scripts/apply-ap.sh` (first-boot defaults + checks), then `make`.
 1. Push this repo to a **private** GitLab project.
 2. **Settings → CI/CD → Variables**: add `WIFI_KEY`, optionally `ROOT_PASSWORD` (Masked;
    *Protected* variables only reach protected branches such as `main`).
-3. Every push builds the full image. For a quick check only, **Build → Pipelines → Run pipeline**
+3. Every push builds the full image for both flavors (two parallel jobs, twice the compute
+   minutes). For a quick check only, **Build → Pipelines → Run pipeline**
    with `PREPARE_ONLY=true` (~10 min).
-4. Download `out/` from the job's artifacts.
+4. Download `out/` from the artifacts of the `build: [nss]` or `build: [upstream]` job.
 
 Default runner is `saas-linux-medium-amd64` (4 vCPU, 50 GB). Hosted jobs are killed after
 **3 hours** and use compute minutes (medium costs 2× per minute; check *Usage Quotas*). If either
@@ -62,9 +76,12 @@ Needs ~30 GB free and a few hours on 4 cores.
 WIFI_KEY='your-wifi-key' ./scripts/docker-build.sh
 # check only:
 WIFI_KEY='your-wifi-key' PREPARE_ONLY=true ./scripts/docker-build.sh
+# upstream test image:
+WIFI_KEY='your-wifi-key' FLAVOR=upstream ./scripts/docker-build.sh
 ```
 
-Images land in `out/`. Re-running reuses `openwrt/` (incremental).
+Images land in `out/`. Re-running reuses `openwrt/` (incremental). Use a separate clone of this repo
+per flavor locally: both write `openwrt/` and `out/`.
 
 On a plain Ubuntu/Debian box without containers: `scripts/deps.sh`, then as a **non-root** user
 `WIFI_KEY='...' scripts/build.sh`.
@@ -79,7 +96,10 @@ On a plain Ubuntu/Debian box without containers: `scripts/deps.sh`, then as a **
 | `COUNTRY` | `NZ` | 2-letter Wi-Fi regulatory code |
 | `ROOT_PASSWORD` | — | optional; only its SHA-512 hash goes into the image |
 | `ROUTER_HOSTNAME` | `RAX3000Q` | |
-| `BASE_REF` | `c3po-tag-8021q` | branch/tag/commit of the base; pin a commit for reproducible builds |
+| `FLAVOR` | `nss` | `nss` or `upstream`, see [Flavors](#flavors) |
+| `BASE_REF` | `c3po-tag-8021q` / `main` | branch/tag/commit of the base; pin a commit for reproducible builds |
+| `FORK_REPO`, `FORK_BRANCHES` | `whooslizi/openwrt`, `rax3000q-dosilicon rax3000q-wifi` | `upstream` only: branches merged into `main` |
+| `BDF_URL` | raw `whooslizi/firmware_qca-wireless` `rax3000q-bdf` | `upstream` only: where the two board files come from |
 | `PREPARE_ONLY` | `false` | `true` = prepare + verify only |
 | `JOBS` | `nproc+1` | |
 
@@ -169,7 +189,9 @@ Router mode stays available (`firstboot -y && reboot` brings the defaults back).
 .gitlab-ci.yml              GitLab pipeline
 docs.md                     how the port works: base, flash, NSS, Wi-Fi, memory, build
 files/                      rootfs overlay (90-ap-local first-boot defaults, root password)
-scripts/build.sh            full build (non-root)
+scripts/build.sh            full build (non-root), FLAVOR=nss|upstream
+scripts/setup-upstream.sh   FLAVOR=upstream tree setup (PR branches, BDF, trim, feeds, checks)
+scripts/upstream.config     FLAVOR=upstream .config seed
 scripts/apply-ap.sh         first-boot defaults + .config verification
 scripts/ci-entry.sh         container entry (deps, user, build)
 scripts/docker-build.sh     local build in ubuntu:24.04

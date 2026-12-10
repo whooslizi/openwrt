@@ -1,7 +1,8 @@
-# CMCC RAX3000Q - OpenWrt main + NSS, AP-first build with router mode kept.
-# See README.md.
+# CMCC RAX3000Q - AP-first build with router mode kept. See README.md.
 #
-# Every push builds the full image (~1.5-2.5 h on the medium runner).
+# Every push builds both flavors in parallel (~1.5-2.5 h each on the medium runner):
+#   nss       OpenWrt main + NSS (kuncy7/openwrt-nss-edma) + board/
+#   upstream  openwrt/openwrt main + the rax3000q PR branches, no NSS (test image)
 # Quick check only: Build > Pipelines > Run pipeline with PREPARE_ONLY=true.
 #
 # Settings > CI/CD > Variables (Masked; Protected only works on protected branches):
@@ -18,10 +19,9 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "api"
 
 variables:
-  BASE_REPO: "https://github.com/kuncy7/openwrt-nss-edma.git"
   BASE_REF:
-    value: "c3po-tag-8021q"
-    description: "Base branch/tag/commit (pin a commit for reproducible builds)"
+    value: ""
+    description: "Base branch/tag/commit; empty = c3po-tag-8021q (nss) / main (upstream)"
   PREPARE_ONLY:
     value: "false"
     options: ["false", "true"]
@@ -43,11 +43,14 @@ variables:
 
 build:
   image: ubuntu:24.04
+  parallel:
+    matrix:
+      - FLAVOR: [nss, upstream]
   tags:
     - $RUNNER_TAG
   timeout: 3h
   cache:
-    key: openwrt-dl-v1
+    key: openwrt-dl-v1-$FLAVOR
     paths:
       - openwrt/dl/
       # compiler cache (CONFIG_CCACHE): later builds reuse earlier objects
@@ -64,14 +67,14 @@ build:
           exit 1
         fi
       fi
-    - echo "PREPARE_ONLY=$PREPARE_ONLY BASE_REF=$BASE_REF RUNNER_TAG=$RUNNER_TAG"
+    - echo "FLAVOR=$FLAVOR PREPARE_ONLY=$PREPARE_ONLY BASE_REF=${BASE_REF:-default} RUNNER_TAG=$RUNNER_TAG"
   script:
     - bash scripts/ci-entry.sh
   after_script:
     # hand the cache back so the runner can pack it
     - chown -R root:root openwrt/dl openwrt/.ccache 2>/dev/null || true
   artifacts:
-    name: "rax3000q-ap-$CI_PIPELINE_ID"
+    name: "rax3000q-ap-$FLAVOR-$CI_PIPELINE_ID"
     when: always
     expire_in: 30 days
     paths:
