@@ -120,6 +120,7 @@ define Device/cmcc_rax3000q
 	PAGESIZE := 2048
 	IMAGE_SIZE := 59392k
 	NAND_SIZE := 128m
+	DEVICE_PACKAGES := kmod-ath11k-smallbuffers ath11k-firmware-ipq5018-qcn6122 ipq-wifi-cmcc_rax3000q
 endef
 TARGET_DEVICES += cmcc_rax3000q
 
