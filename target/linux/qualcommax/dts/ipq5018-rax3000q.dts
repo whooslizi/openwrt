@@ -115,6 +115,8 @@
 		reg = <0>;
 
 		nand-ecc-engine = <&qpic_nand>;
+		nand-ecc-strength = <4>; /* Vendor use ECC4 on both GigaDevice (128B OOB) and Dosilicon (64B OOB) flash */
+		nand-ecc-step-size = <512>;
 		nand-bus-width = <8>;
 
 		partitions {
