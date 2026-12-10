@@ -1,0 +1,78 @@
+# CMCC RAX3000Q build on GitHub Actions (branch rax3000q-build of whooslizi/openwrt).
+#
+# This repo is PUBLIC, so anyone signed in can download the artifacts. These
+# images carry NO Wi-Fi key and NO root password: both radios ship disabled.
+# Set a key in LuCI (Network > Wireless) and enable them after flashing.
+# Keyed images come from the private GitLab pipeline (.gitlab-ci.yml).
+#
+# Runs on every push to this branch, and from Actions > build > Run workflow
+# (only once this file is also on the default branch: a GitHub limit).
+
+name: build
+
+on:
+  push:
+    branches: [rax3000q-build]
+  workflow_dispatch:
+    inputs:
+      prepare_only:
+        description: "Prepare + verify only (~10 min), no image"
+        type: boolean
+        default: false
+      base_ref:
+        description: "Base branch/tag/commit; empty = c3po-tag-8021q (nss) / main (upstream)"
+        default: ""
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [nss, upstream]
+    env:
+      FLAVOR: ${{ matrix.flavor }}
+      PREPARE_ONLY: ${{ inputs.prepare_only || 'false' }}
+      BASE_REF: ${{ inputs.base_ref }}
+      LAN_IP: 36.36.36.1
+      COUNTRY: NZ
+      TZ: Asia/Ho_Chi_Minh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: Restore download cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            openwrt/dl
+            openwrt/.ccache
+          key: openwrt-${{ matrix.flavor }}-${{ github.run_id }}
+          restore-keys: openwrt-${{ matrix.flavor }}-
+
+      # ci-entry.sh installs host deps as root, then builds as an unprivileged user
+      - name: Build
+        run: sudo -E bash scripts/ci-entry.sh
+
+      - name: Hand files back to the runner user
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" .
+
+      - name: Upload images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rax3000q-${{ matrix.flavor }}-${{ github.run_number }}
+          path: out/
+          retention-days: 14

@@ -2,7 +2,7 @@
 # Install the local first-boot defaults into a tree that board/scripts/setup.sh
 # has already prepared, and check the final .config.
 #
-#   WIFI_KEY=... [WIFI_SSID=...] [LAN_IP=...] [COUNTRY=NZ] [ROUTER_HOSTNAME=RAX3000Q] \
+#   [WIFI_KEY=...] [WIFI_SSID=...] [LAN_IP=...] [COUNTRY=NZ] [ROUTER_HOSTNAME=RAX3000Q] \
 #     [ROOT_PASSWORD=...] [FLAVOR=nss|upstream] scripts/apply-ap.sh /path/to/openwrt
 set -euo pipefail
 
@@ -13,11 +13,12 @@ WIFI_SSID=${WIFI_SSID:-RAX3000Q}
 LAN_IP=${LAN_IP:-36.36.36.1}
 COUNTRY=${COUNTRY:-NZ}
 HOSTNAME_=${ROUTER_HOSTNAME:-RAX3000Q}
-: "${WIFI_KEY:?set WIFI_KEY (8-63 chars) - CI variable or environment}"
+# Empty WIFI_KEY (public CI): both radios ship disabled, never as an open network.
+WIFI_KEY=${WIFI_KEY:-}
 
 # ---------------------------------------------------------------- input checks
 n=${#WIFI_KEY}
-{ [ "$n" -ge 8 ] && [ "$n" -le 63 ]; } || { echo "ERROR: WIFI_KEY must be 8-63 chars (got $n)"; exit 1; }
+[ "$n" = 0 ] || { [ "$n" -ge 8 ] && [ "$n" -le 63 ]; } || { echo "ERROR: WIFI_KEY must be 8-63 chars (got $n)"; exit 1; }
 for v in "$WIFI_KEY" "$WIFI_SSID" "$HOSTNAME_"; do
   case "$v" in
     *"'"*|*'|'*|*'\'*|*$'\n'*) echo "ERROR: WIFI_KEY/WIFI_SSID/ROUTER_HOSTNAME must not contain ' | \\ or newlines"; exit 1 ;;
@@ -56,7 +57,15 @@ sed -i \
 if grep -qE '@(WIFI_SSID|WIFI_KEY|LAN_IP|COUNTRY|HOSTNAME|ROOT_HASH)@' "$DEF"; then
   echo "ERROR: placeholder left in $DEF"; exit 1
 fi
-grep -qF "key='$WIFI_KEY'" "$DEF" || { echo "ERROR: Wi-Fi key was not written correctly"; exit 1; }
+if [ -z "$WIFI_KEY" ]; then
+  sed -i -e "/\.key=/d" -e "/\.encryption=/d" \
+    -e "s|^set system.@system\[0\].ap_local_done='1'|set wireless.radio0.disabled='1'\nset wireless.radio1.disabled='1'\n&|" "$DEF"
+  grep -q "radio1.disabled='1'" "$DEF" && ! grep -q 'key=' "$DEF" ||
+    { echo "ERROR: could not switch Wi-Fi off for a keyless build"; exit 1; }
+  echo "  no WIFI_KEY: both radios ship disabled; set a key in LuCI and enable them"
+else
+  grep -qF "key='$WIFI_KEY'" "$DEF" || { echo "ERROR: Wi-Fi key was not written correctly"; exit 1; }
+fi
 
 # ---------------------------------------------------------------- verify
 echo "==> Verifying .config"
@@ -112,4 +121,4 @@ soft   'CONFIG_PACKAGE_tc-full=y'
 soft   'CONFIG_PACKAGE_iperf3=y'
 
 [ "$bad" = 0 ] || { echo "ERROR: .config is not what this build needs"; exit 1; }
-echo "==> AP defaults: SSID $WIFI_SSID/${WIFI_SSID}-5G, LAN $LAN_IP, country $COUNTRY, root password $([ -n "$ROOT_HASH" ] && echo set || echo "not set")"
+echo "==> AP defaults: SSID $WIFI_SSID/${WIFI_SSID}-5G ($([ -n "$WIFI_KEY" ] && echo sae-mixed || echo "Wi-Fi off, no key")), LAN $LAN_IP, country $COUNTRY, root password $([ -n "$ROOT_HASH" ] && echo set || echo "not set")"
