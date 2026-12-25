@@ -61,9 +61,10 @@ jobs:
           key: openwrt-${{ matrix.flavor }}-${{ github.run_id }}
           restore-keys: openwrt-${{ matrix.flavor }}-
 
-      # ci-entry.sh installs host deps as root, then builds as an unprivileged user
+      # ci-entry.sh installs host deps as root, then builds as an unprivileged user.
+      # Give it the runner's uid: /home/runner is 0750, other users can't reach the checkout.
       - name: Build
-        run: sudo -E bash scripts/ci-entry.sh
+        run: sudo -E BUILD_UID="$(id -u)" bash scripts/ci-entry.sh
 
       - name: Hand files back to the runner user
         if: always()
