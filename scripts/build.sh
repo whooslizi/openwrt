@@ -8,7 +8,7 @@
 #                 upstream: openwrt/openwrt main + the rax3000q PR branches,
 #                 no NSS (scripts/setup-upstream.sh; FORK_REPO, FORK_BRANCHES, BDF_URL)
 #   BASE_REPO     default per FLAVOR: kuncy7/openwrt-nss-edma or openwrt/openwrt
-#   BASE_REF      default per FLAVOR: c3po-tag-8021q or main (branch, tag or commit)
+#   BASE_REF      default per FLAVOR: pinned c3po-tag-8021q commit 413c855 or main (branch, tag or commit)
 #   PREPARE_ONLY  true = stop after the tree + .config are verified
 #   JOBS          default nproc+1
 #   WIFI_KEY / WIFI_SSID / LAN_IP / COUNTRY / ROUTER_HOSTNAME -> scripts/apply-ap.sh
@@ -22,7 +22,7 @@ OUT="$REPO/out"
 FLAVOR=${FLAVOR:-nss}
 case "$FLAVOR" in
   nss)      BASE_REPO=${BASE_REPO:-https://github.com/kuncy7/openwrt-nss-edma.git}
-            BASE_REF=${BASE_REF:-c3po-tag-8021q} ;;
+            BASE_REF=${BASE_REF:-413c85538fe040e539956293a2e16dba5c335689} ;;  # c3po-tag-8021q, last good; the tip breaks board/ patches
   upstream) BASE_REPO=${BASE_REPO:-https://github.com/openwrt/openwrt.git}
             BASE_REF=${BASE_REF:-main} ;;
   *) echo "ERROR: FLAVOR must be nss or upstream (got '$FLAVOR')"; exit 1 ;;

@@ -94,7 +94,7 @@ Without containers on Ubuntu/Debian: `scripts/deps.sh`, then as a **non-root** u
 | `COUNTRY` | `NZ` | 2-letter Wi-Fi regulatory code |
 | `ROOT_PASSWORD` | — | only its SHA-512 hash goes into the image |
 | `ROUTER_HOSTNAME` | `RAX3000Q` | |
-| `BASE_REF` | `c3po-tag-8021q` / `main` | base branch/tag/commit; pin one for reproducible builds |
+| `BASE_REF` | `413c855` (pinned on `c3po-tag-8021q`) / `main` | base branch/tag/commit; pin one for reproducible builds |
 | `FORK_REPO`, `FORK_BRANCHES` | `whooslizi/openwrt`, `rax3000q-dosilicon rax3000q-wifi` | `upstream`: branches merged into `main` |
 | `BDF_URL` | `whooslizi/firmware_qca-wireless` `rax3000q-bdf` (raw) | `upstream`: where the two board files come from |
 | `PREPARE_ONLY` | `false` | `true` = prepare + verify only |

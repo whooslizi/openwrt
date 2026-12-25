@@ -18,7 +18,7 @@ FORK_BRANCHES=${FORK_BRANCHES:-rax3000q-dosilicon rax3000q-wifi}
 BDF_URL=${BDF_URL:-https://raw.githubusercontent.com/whooslizi/firmware_qca-wireless/rax3000q-bdf}
 
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-g() { git -C "$OW" -c user.name=rax3000q-ci -c user.email=ci@invalid "$@"; }
+g() { git -C "$OW" -c user.name=rax3000q-ci -c user.email=ci@invalid -c maintenance.auto=false -c gc.auto=0 "$@"; }  # auto-maintenance rewrites .git/shallow mid-fetch
 
 [ -f "$OW/rules.mk" ] || { echo "$OW does not look like an OpenWrt tree"; exit 1; }
 

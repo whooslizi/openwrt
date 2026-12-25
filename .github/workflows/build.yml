@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       base_ref:
-        description: "Base branch/tag/commit; empty = c3po-tag-8021q (nss) / main (upstream)"
+        description: "Base branch/tag/commit; empty = 413c855 of c3po-tag-8021q (nss) / main (upstream)"
         default: ""
 
 concurrency:
