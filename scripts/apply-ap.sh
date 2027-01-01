@@ -92,6 +92,9 @@ if [ "${FLAVOR:-nss}" = upstream ]; then
   need 'CONFIG_PACKAGE_kmod-ath11k-smallbuffers=y'
   forbid 'CONFIG_PACKAGE_kmod-ath11k=y'
   need 'CONFIG_PACKAGE_kmod-ath11k-ahb=y'
+elif [ "${FLAVOR:-nss}" = release ]; then
+  # v25.12 has no ath11k smallbuffers variant; the normal ath11k-ahb is used.
+  need 'CONFIG_PACKAGE_kmod-ath11k-ahb=y'
 else
   if grep -q 'config ATH11K_MEM_PROFILE_256M' "$OW/package/kernel/mac80211/ath.mk" 2>/dev/null; then
     need 'CONFIG_ATH11K_MEM_PROFILE_256M=y'

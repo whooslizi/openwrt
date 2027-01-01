@@ -1,8 +1,9 @@
 # CMCC RAX3000Q - AP-first build with router mode kept. See README.md.
 #
-# Every push builds both flavors in parallel (~1.5-2.5 h each on the medium runner):
+# Every push builds all flavors in parallel (~1.5-2.5 h each on the medium runner):
 #   nss       OpenWrt main + NSS (kuncy7/openwrt-nss-edma) + board/
 #   upstream  openwrt/openwrt main + the rax3000q PR branches, no NSS (test image)
+#   release   openwrt/openwrt v25.12.7 + local RAX3000Q port, no NSS
 # Quick check only: Build > Pipelines > Run pipeline with PREPARE_ONLY=true.
 #
 # Settings > CI/CD > Variables (Masked; Protected only works on protected branches):
@@ -45,7 +46,7 @@ build:
   image: ubuntu:24.04
   parallel:
     matrix:
-      - FLAVOR: [nss, upstream]
+      - FLAVOR: [nss, upstream, release]
   tags:
     - $RUNNER_TAG
   timeout: 3h

@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       base_ref:
-        description: "Base branch/tag/commit; empty = 413c855 of c3po-tag-8021q (nss) / main (upstream)"
+        description: "Base branch/tag/commit; empty = 413c855 (nss) / main (upstream) / v25.12.7 (release)"
         default: ""
 
 concurrency:
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [nss, upstream]
+        flavor: [nss, upstream, release]
     env:
       FLAVOR: ${{ matrix.flavor }}
       PREPARE_ONLY: ${{ inputs.prepare_only || 'false' }}

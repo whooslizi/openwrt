@@ -5,12 +5,13 @@ OpenWrt for the **CMCC RAX3000Q / RAX3000-QY** (IPQ5018 + QCA8337 + QCN6102, 256
 firewall, DHCP/DNS, and nothing else that only costs RAM on a 256 MB board.
 
 Official OpenWrt has the board, but ships it with Wi-Fi disabled (`256M RAM is too small for
-ath11k`) and cannot boot units with Dosilicon flash. This repo builds two flavors that fix both:
+ath11k`) and cannot boot units with Dosilicon flash. This repo builds three flavors that fix both:
 
 | `FLAVOR` | Base | Use it for |
 |---|---|---|
 | **`nss`** (default) | [kuncy7/openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma) `c3po-tag-8021q` (OpenWrt main + NSS on kernel 6.18) + the board support in [`board/`](board/) | daily use: NSS wired and Wi-Fi offload, fullcone NAT |
 | **`upstream`** | [openwrt/openwrt](https://github.com/openwrt/openwrt) `main` + the RAX3000Q PR branches, no NSS | testing the fixes that are on their way into official OpenWrt |
+| **`release`** | [openwrt/openwrt](https://github.com/openwrt/openwrt) `v25.12.7` + the local port in [`board/release-25.12/`](board/release-25.12/) | a 25.12-based image with the board, Wi-Fi, Dosilicon flash and caldata ported in by hand |
 
 Details on every fix, measurements and limits: [`docs.md`](docs.md).
 
@@ -87,14 +88,14 @@ Without containers on Ubuntu/Debian: `scripts/deps.sh`, then as a **non-root** u
 
 | Variable | Default | |
 |---|---|---|
-| `FLAVOR` | `nss` | `nss` or `upstream` |
+| `FLAVOR` | `nss` | `nss`, `upstream` or `release` |
 | `WIFI_KEY` | — | 8–63 chars, no `'` `\|` `\`; empty = radios off (GitHub); GitLab and Docker require it |
 | `WIFI_SSID` | `RAX3000Q` | max 29 chars, 5 GHz gets `-5G` |
 | `LAN_IP` | `36.36.36.1` | |
 | `COUNTRY` | `NZ` | 2-letter Wi-Fi regulatory code |
 | `ROOT_PASSWORD` | — | only its SHA-512 hash goes into the image |
 | `ROUTER_HOSTNAME` | `RAX3000Q` | |
-| `BASE_REF` | `413c855` (pinned on `c3po-tag-8021q`) / `main` | base branch/tag/commit; pin one for reproducible builds |
+| `BASE_REF` | `413c855` (pinned on `c3po-tag-8021q`) / `main` / `v25.12.7` | base branch/tag/commit; pin one for reproducible builds |
 | `FORK_REPO`, `FORK_BRANCHES` | `whooslizi/openwrt`, `rax3000q-dosilicon rax3000q-wifi` | `upstream`: branches merged into `main` |
 | `BDF_URL` | `whooslizi/firmware_qca-wireless` `rax3000q-bdf` (raw) | `upstream`: where the two board files come from |
 | `PREPARE_ONLY` | `false` | `true` = prepare + verify only |
