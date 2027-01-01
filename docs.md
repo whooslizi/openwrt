@@ -3,7 +3,7 @@
 What stock OpenWrt gets wrong on the CMCC RAX3000Q, what each fix is, where it
 lives in each build flavor, and how the build checks itself.
 
-The repo builds two flavors from the same scripts:
+The repo builds three flavors from the same scripts:
 
 - **`nss`** (default): a third-party tree, OpenWrt main + Qualcomm NSS
   offload, with the board support in `board/`. This is the image for daily
@@ -11,8 +11,11 @@ The repo builds two flavors from the same scripts:
 - **`upstream`**: plain openwrt/openwrt `main` with the RAX3000Q pull-request
   branches merged in, no NSS. Its only job is to test those fixes on real
   hardware before and while they go into official OpenWrt.
+- **`release`**: openwrt/openwrt `v25.12.7` with the board, Wi-Fi, Dosilicon
+  flash, caldata and AP trim added by `scripts/setup-release.sh`, no NSS.
 
-Sections marked *(nss)* only apply to the `nss` flavor.
+Sections marked *(nss)* only apply to the `nss` flavor. Sections marked
+*(release)* only apply to the `release` flavor.
 
 Measurements for the `nss` flavor come from the board-support author's
 porting notes (`docs/PORTING.md`, in Chinese, in the
@@ -20,8 +23,7 @@ porting notes (`docs/PORTING.md`, in Chinese, in the
 They were taken on a real board with that repo's full build, which also had
 UPnP, SQM, the Chinese language packs and `wpad-mbedtls`. They were not
 repeated with this repo's trimmed build, except the 38 MiB figure in
-section 8. The `upstream` flavor has not been
-measured yet.
+section 8. The `upstream` and `release` flavors have not been measured yet.
 
 Contents:
 
@@ -35,7 +37,7 @@ Contents:
 8. [Fitting in 256 MB](#8-fitting-in-256-mb)
 9. [Fullcone NAT (nss)](#9-fullcone-nat-nss)
 10. [Small userland fixes (nss)](#10-small-userland-fixes-nss)
-11. [The AP layer (both flavors)](#11-the-ap-layer-both-flavors)
+11. [The AP layer (all flavors)](#11-the-ap-layer-all-flavors)
 12. [Recommended use: AP with a weekly reboot](#12-recommended-use-ap-with-a-weekly-reboot)
 13. [When a base moves](#13-when-a-base-moves)
 14. [Known limits and risks](#14-known-limits-and-risks)
@@ -101,6 +103,20 @@ The board data comes from the `rax3000q-bdf` branch of
 whooslizi/firmware_qca-wireless until it is merged there. No NSS, no fullcone,
 no LuCI extras: just the AP trim and first-boot defaults (section 11).
 
+### The `release` flavor
+
+`release` builds openwrt/openwrt `v25.12.7`, the current stable branch, with
+the board added locally because 25.12.7 has the ipq50xx target but no
+`cmcc_rax3000q`. `scripts/setup-release.sh` adds the board DTS, image
+definition, network and upgrade hooks, caldata rule, BDF package, Dosilicon
+driver and AP trim, adapted to 25.12's kernel 6.12 and its ESS/DSA network
+layout.
+
+It is not an upstream branch. It has no NSS and no fullcone, images are built
+by hand here, and ASU/owut stays unavailable until the pieces in the `upstream`
+flavor land in main. The Wi-Fi setup uses the normal `kmod-ath11k-ahb` and
+firmware memory mode 1, like the 256 MB `cmcc_mr3000d-ci` on 25.12.
+
 ## 3. How the repo is put together
 
 ```
@@ -113,6 +129,8 @@ scripts/
   build.sh                  fetch base, flavor setup, apply-ap.sh, make, collect
   setup-upstream.sh         upstream flavor: PR branches, BDF, trim, feeds, checks
   upstream.config           upstream flavor .config seed
+  setup-release.sh          25.12.7 port: DTS, device block, caldata, BDF, Dosilicon, checks
+  release.config            release flavor .config seed
   apply-ap.sh               first-boot defaults + final .config checks
   deps.sh                   host packages for Ubuntu 24.04
   docker-build.sh           the same build locally in ubuntu:24.04
@@ -122,6 +140,7 @@ board/                      nss board support, copied from upstream (GPL-2.0)
   scripts/setup.sh          applies board/ to a base tree and checks it
   scripts/check-dts-labels.py   early DTS check
   scripts/mkboard2.py       builds the Wi-Fi board-2.bin files
+  release-25.12/            25.12 port assets: board DTS, device block, Dosilicon patch
   openwrt/
     0001-cmcc-rax3000q-nss.patch   DTS + image.mk edits
     0002-sonic-fullcone-libnftnl.patch
@@ -135,9 +154,12 @@ board/                      nss board support, copied from upstream (GPL-2.0)
 `board/` comes from
 [ruoshui66697/openwrt-main-cmcc-rax3000q-618nss](https://github.com/ruoshui66697/openwrt-main-cmcc-rax3000q-618nss)
 at the commit in `board/UPSTREAM`. Every local change to it is listed in that
-file. The top level is this repo's own layer: the AP trim, the `upstream`
-flavor and CI. The `upstream` flavor uses only two things from `board/`:
-`openwrt/0003-kernel-config-trim.patch` and `files/etc/config/wireless`.
+file. The top level is this repo's own layer: the AP trim, the `upstream` and
+`release` flavors and CI. The `upstream` flavor uses only two things from
+`board/`: `openwrt/0003-kernel-config-trim.patch` and
+`files/etc/config/wireless`. The `release` flavor uses
+`board/release-25.12/`, `board/openwrt/tree/package/ipq-wifi-cmcc_rax3000q/`,
+`board/openwrt/add-caldata.sh` and `board/files/etc/config/wireless`.
 
 ## 4. The build, step by step
 
@@ -145,8 +167,8 @@ flavor and CI. The `upstream` flavor uses only two things from `board/`:
 on a plain Ubuntu machine. `FLAVOR` picks the base and the setup step:
 
 1. **Fetch the base** at `BASE_REF` (shallow; default `c3po-tag-8021q` of
-   kuncy7/openwrt-nss-edma, or `main` of openwrt/openwrt) and write its commit
-   to `out/base.txt`.
+   kuncy7/openwrt-nss-edma, `main` of openwrt/openwrt for `upstream`, or
+   `v25.12.7` for `release`) and write its commit to `out/base.txt`.
 2. ***(nss)* `board/scripts/setup.sh`** (with `RESEED=1`):
    1. Applies `board/openwrt/0NNN-*.patch` in order. A patch that is already
       applied is skipped, so re-running is safe.
@@ -181,11 +203,24 @@ on a plain Ubuntu machine. `FLAVOR` picks the base and the setup step:
    5. Feeds (packages, luci), `.config` from `scripts/upstream.config`,
       `make defconfig`, and checks that the Dosilicon backport, both enabled
       Wi-Fi nodes, both caldata cases and the ipq-wifi package are there.
+
+   ***(release)* `scripts/setup-release.sh`**:
+   1. Installs `board/release-25.12/ipq5018-rax3000q.dts` and inserts
+      `Device/cmcc_rax3000q` into `ipq50xx.mk`.
+   2. Adds `cmcc,rax3000q` to `02_network` and `platform.sh`, runs
+      `add-caldata.sh`, and copies the `ipq-wifi-cmcc_rax3000q` package from
+      `board/openwrt/tree/package/`.
+   3. Adds the Dosilicon patch to `patches-6.12`, ships
+      `board/files/etc/config/wireless`, pins the packages and luci feeds from
+      `feeds.conf.default`, seeds `.config` from `scripts/release.config` and
+      runs `make defconfig`.
+   4. Checks the DTS, device definition, hooks, both caldata cases, BDF files
+      and Dosilicon patch before the build.
 3. **`scripts/apply-ap.sh`**: installs the AP first-boot script with your
    build variables filled in, and checks the final `.config` for the flavor
    (section 11).
 4. Stops here if `PREPARE_ONLY=true` (a manual run option, about
-   10 minutes). Pushes always run the full build of both flavors.
+   10 minutes). Pushes always run the full build of all three flavors.
 5. **Download sources** (3 tries), deleting truncated downloads.
 6. **Prepare the kernel and check the DTS**: `check-dts-labels.py` makes sure
    every label the board DTS references exists in this kernel. That catches
@@ -200,8 +235,8 @@ on a plain Ubuntu machine. `FLAVOR` picks the base and the setup step:
 |---|---|---|
 | Where | `rax3000q-build` branch of whooslizi/openwrt (public) | private GitLab project |
 | Triggers | push to that branch; manual run once the workflow is on the default branch | push, manual, schedule |
-| Wi-Fi key / root password | **none**: radios ship disabled | from masked CI variables |
-| Jobs | matrix `nss` + `upstream`, 6 h limit | matrix `nss` + `upstream`, 3 h limit |
+| Wi-Fi key/root password | **none**: radios ship disabled | from masked CI variables |
+| Jobs | matrix `nss` + `upstream` + `release`, 6 h limit | matrix `nss` + `upstream` + `release`, 3 h limit |
 | Cache | `openwrt/dl` + ccache, per flavor | same |
 
 GitHub artifacts of a public repo can be downloaded by anyone signed in, so
@@ -232,15 +267,18 @@ mediatek's patch folder.
   `generic/backport-6.18/438-v7.0-…` so every target gets it. It also refreshes
   its context and the pending Etron patch that now applies after it. Mediatek's
   resulting source is unchanged.
+- *(release)* `board/release-25.12/0810-…Dosilicon….patch`: the same driver
+  for 6.12. The 6.18 read and program macros do not exist in 6.12's
+  `spinand.h`, so it uses the older `X4`/`X2`/`OP` variants.
 - Chip facts: vendor `0xE5`, DS35Q1GA id `0x71`, DS35M1GA id `0x21`,
   1 Gbit, 2048-byte pages, 64-byte OOB, 4-bit ECC per 512 bytes.
 
 ### DTS flash and boot fixes
 
-| Change | Why | nss | upstream |
-|---|---|---|---|
-| `nand-ecc-strength` **4** | The vendor U-Boot writes with 4-bit ECC per 512 bytes on both chips, and the bootable vendor DTS says 4. A different strength in Linux can't read what U-Boot wrote | `0001` patch | see below |
-| `ubi.mtd=rootfs` in boot args | The bootable vendor image passes it; the stock U-Boot does not always | `0001` patch | not needed so far |
+| Change | Why | nss | upstream | release |
+|---|---|---|---|---|
+| `nand-ecc-strength` **4** | The vendor U-Boot writes with 4-bit ECC per 512 bytes on both chips, and the bootable vendor DTS says 4. A different strength in Linux can't read what U-Boot wrote | `0001` patch | see below | DTS explicit 4/512 |
+| `ubi.mtd=rootfs` in boot args | The bootable vendor image passes it; the stock U-Boot does not always | `0001` patch | not needed so far | not needed so far |
 
 ECC in `upstream`: since OpenWrt PR #24763, the QPIC controller's default
 strength depends on the flash's spare (OOB) area: 4 below 80 bytes, 8 above.
@@ -249,6 +287,10 @@ GigaDevice GD5F1GQ5REYIG has 128 bytes and gets ECC8, which doesn't match
 U-Boot. Branch `rax3000q-nand-ecc` sets 4 explicitly. It is not in the
 build and is waiting for a test on a GigaDevice unit, because the board's
 original port was submitted for a GigaDevice unit with 8.
+
+ECC in `release`: the board DTS sets `nand-ecc-strength = <4>` and
+`nand-ecc-step-size = <512>` explicitly, matching the vendor bootloader for
+both flash chips.
 
 Unchanged from upstream because they are already right: the switch port
 mapping (wan=port1, lan1=port2, lan2=port4, lan3=port5), buttons, LEDs,
@@ -261,7 +303,9 @@ LEDs that stay dark (by DTS design, only green:wan shows link).
 ## 6. Wired network and NSS offload (nss)
 
 The `upstream` flavor routes on the CPU through main's `stmmac` + `qca8k`
-drivers, with the same interfaces and the same port mapping.
+drivers, with the same interfaces and the same port mapping. The `release`
+flavor routes on the CPU through 25.12's ESS `switch` and `dp2` nodes plus
+`qca8k` DSA, with the same interfaces and port mapping.
 
 ### How the path works
 
@@ -337,16 +381,16 @@ memory was fine; only the cal extraction rule was missing.
 
 How each flavor fixes them:
 
-| # | nss | upstream (`rax3000q-wifi` + BDF branch) |
-|---|---|---|
-| 1 | DTS on, memory mode 2, ath11k 256M + NSS LOW profiles (fixes 1-2) | DTS on, memory mode 1 (already in main), `kmod-ath11k-smallbuffers` from #21495 |
-| 2 | `DEVICE_PACKAGES` in `0001` (fix 3) | `DEVICE_PACKAGES := kmod-ath11k-smallbuffers ath11k-firmware-ipq5018-qcn6122 ipq-wifi-cmcc_rax3000q` |
-| 3 | `qcom,rproc = <&q6v5_wcss>` + reserved memory (fix 1) | not needed |
-| 4 | `add-caldata.sh` (fix 4) | the same two raw extracts, shared with the CMCC PZ-L8 cases |
-| 5 | shipped `wireless` + first-boot repair (fix 5) | shipped `wireless` (build-time only, not in the PR) |
+| # | nss | upstream (`rax3000q-wifi` + BDF branch) | release |
+|---|---|---|---|
+| 1 | DTS on, memory mode 2, ath11k 256M + NSS LOW profiles (fixes 1-2) | DTS on, memory mode 1 (already in main), `kmod-ath11k-smallbuffers` from #21495 | DTS on, memory mode 1, normal `kmod-ath11k-ahb` |
+| 2 | `DEVICE_PACKAGES` in `0001` (fix 3) | `DEVICE_PACKAGES := kmod-ath11k-smallbuffers ath11k-firmware-ipq5018-qcn6122 ipq-wifi-cmcc_rax3000q` | `DEVICE_PACKAGES` in the device block, local BDF package |
+| 3 | `qcom,rproc = <&q6v5_wcss>` + reserved memory (fix 1) | not needed | not needed |
+| 4 | `add-caldata.sh` (fix 4) | the same two raw extracts, shared with the CMCC PZ-L8 cases | `add-caldata.sh` |
+| 5 | shipped `wireless` + first-boot repair (fix 5) | shipped `wireless` (build-time only, not in the PR) | shipped `wireless` + `90-ap-local` |
 
-The fixes below describe the `nss` flavor. The `upstream` differences are
-noted in each one.
+The fixes below describe the `nss` flavor. The `upstream` and `release`
+differences are noted in each one.
 
 ### Fix 1: DTS, radios on and fitted into 256 MB
 
@@ -370,6 +414,11 @@ In `0001` (`ipq5018-rax3000q.dts`):
 calibration variant. The branch only removes the "too small" comment and sets
 the three nodes to `okay`, like #21495 does for the PZ-L8.
 
+*(release)* Uses main's shape for this board: radios on, memory mode 1, the
+25.12 property name `qcom,ath11k-calibration-variant`, and the legacy
+`qcom,bdf-addr`/`qcom,m3-dump-addr` values. No reserved memory nodes are
+needed on 6.12.
+
 ### Fix 2: memory settings
 
 In `board/config/cmcc_rax3000q.config`:
@@ -387,6 +436,10 @@ In `board/config/cmcc_rax3000q.config`:
 #21495's `smallbuffers` build of ath11k, a package variant that replaces
 `kmod-ath11k`. `apply-ap.sh` checks that it is selected and the regular one
 is not.
+
+*(release)* Has neither `ATH11K_MEM_PROFILE_256M` nor `smallbuffers`; 25.12
+builds normal `kmod-ath11k-ahb` and the DTS selects firmware memory mode 1.
+The sibling `cmcc_mr3000d-ci` uses the same 256 MB setup on 25.12.
 
 ### Fix 3: firmware and board data in the image
 
@@ -423,6 +476,11 @@ with `mkboard2.py --name` into `board-cmcc_rax3000q.{ipq5018,qcn6122}` on the
 `rax3000q-bdf` branch. OpenWrt's generic `ipq-wifi` package installs them as
 `ipq-wifi-cmcc_rax3000q`.
 
+*(release)* Adds the same `DEVICE_PACKAGES` in
+`board/release-25.12/ipq50xx-device.mk` and copies
+`board/openwrt/tree/package/ipq-wifi-cmcc_rax3000q/` into `package/`, because
+25.12's `ipq-wifi` package does not have this board.
+
 ### Fix 4: calibration extraction
 
 `board/openwrt/add-caldata.sh` adds a `cmcc,rax3000q)` case to the base's
@@ -451,6 +509,9 @@ there, and fails unless it added exactly two cases.
 *(upstream)* The PZ-L8 cases from #21495 read the same offsets the same way,
 so `rax3000q-wifi` adds `cmcc,rax3000q` next to them.
 
+*(release)* Runs the same `add-caldata.sh`; the 25.12 script has the same two
+firmware selectors.
+
 ### Fix 5: a working config, and repair after upgrades
 
 - `board/files/etc/config/wireless` ships both radios enabled with fixed
@@ -459,6 +520,10 @@ so `rax3000q-wifi` adds `cmcc,rax3000q` next to them.
   that keeps settings, an old empty `wireless` file can hide the shipped one.
   This script restores it from `/rom`, re-detects both radio paths and removes
   any `disabled` flag.
+
+*(release)* Ships `board/files/etc/config/wireless` and uses the same
+`90-ap-local` first boot defaults. It does not ship the
+`99-rax3000q-firstboot` repair.
 
 ### hostapd: `hostapd-mbedtls`
 
@@ -574,6 +639,10 @@ rows, zram, and `smallbuffers` in place of the NSS/profile rows. It has not
 been measured yet; collecting those numbers is what it is for. Official
 snapshots won't have the trim rows, so they will have a little less free.
 
+*(release)* Has the USB/ext4, JFFS2/BPF and hostapd rows, zram, and normal
+ath11k with firmware memory mode 1. No NSS rows apply. It has not been
+measured yet.
+
 The `DEVICE_PACKAGES` minus entries (`-kmod-usb3` …) are standard OpenWrt
 syntax for removing a target default; `setup.sh` also forbids those packages
 from coming back.
@@ -620,22 +689,22 @@ Harmless log messages: procd cannot find `firmware-2.bin` (ath11k uses
 the LuCI NSS card and `/sys/kernel/debug/qca-nss-drv/stats/` show NSS
 counters without `nssinfo`, which this build leaves out.
 
-## 11. The AP layer (both flavors)
+## 11. The AP layer (all flavors)
 
-On top of either base, this repo builds an **AP-first image that keeps
+On top of any base, this repo builds an **AP-first image that keeps
 router mode**.
 
 Compared with the upstream board repo, the `nss` seed config
 (`board/config/cmcc_rax3000q.config`) drops everything an AP does not need.
-`scripts/upstream.config` starts from the same list without the NSS and
-fullcone parts:
+`scripts/upstream.config` and `scripts/release.config` start from the same
+list without the NSS and fullcone parts:
 
 - Removed: Chinese LuCI packs, the Argon theme, UPnP, SQM (and its NSS qdisc
   modules), `tc-full`, `iperf3`, `dumpimage`, `nssinfo` and its netlink
   module, and wpa_supplicant (`hostapd-mbedtls` instead of `wpad-mbedtls`).
 - Kept: `luci`, `luci-app-firewall`, `firewall4`, `dnsmasq`,
-  `odhcpd-ipv6only`, fullcone NAT, `zram-swap`, so the box still works as a
-  router.
+  `odhcpd-ipv6only`, fullcone NAT (nss only), `zram-swap`, so the box still
+  works as a router.
 
 `files/etc/uci-defaults/90-ap-local`, filled in by `scripts/apply-ap.sh`:
 
@@ -649,7 +718,7 @@ fullcone parts:
 | 2.4 GHz | auto channel, HE20 | LuCI |
 | 5 GHz | channel 149, HE80 | LuCI |
 | Root password | none | `ROOT_PASSWORD` (optional) |
-| Timezone | Asia/Ho Chi Minh | — |
+| Timezone | Asia/Ho Chi Minh | none |
 
 `36.36.36.1` is a joke default, not a private address: `36.0.0.0/8` belongs
 to real networks on the internet (APNIC). It works as a LAN, but devices
@@ -797,9 +866,9 @@ of usable memory: reboot it, and reboot more often if they come back.
 
 ## 13. When a base moves
 
-Both `c3po-tag-8021q` and `main` move, and every build takes the latest commit
-unless `BASE_REF` pins one. For `nss`, what breaks first, in order of
-likelihood:
+The `nss` and `upstream` bases move, and every build takes the latest commit
+unless `BASE_REF` pins one. `release` defaults to `v25.12.7`; pin it or move
+it on purpose. For `nss`, what breaks first, in order of likelihood:
 
 1. **`0001` patch context** (DTS, `ipq50xx.mk`): upstream changes the files
    around it. `setup.sh` fails at "Applying edits".
@@ -817,13 +886,21 @@ For `upstream`, the risk is a PR branch that no longer merges into `main`,
 which fails `setup-upstream.sh` at "Merging". Rebase that branch onto
 `main` and push it. The build picks it up on the next run.
 
+For `release`, `setup-release.sh` fails early if the `cmcc_pz-l8` anchor in
+`ipq50xx.mk`, the `02_network` or `platform.sh` context, the caldata
+selectors or the spinand patch context change.
+
 Last `nss` base checked: `413c855` (2026-12-03, kernel 6.18.64). Last
-`upstream` setup check: `4da3c160d8` (2026-12-10, kernel 6.18.66).
+`upstream` setup check: `4da3c160d8` (2026-12-10, kernel 6.18.66). Last
+`release` prepare check: `v25.12.7` (`9b2171e`, 2026-12-20, kernel 6.12).
 
 ## 14. Known limits and risks
 
 - *(upstream)* **Test image.** It carries unmerged PR branches, has no NSS,
   and has no measured memory figures yet. Boot the initramfs first.
+- *(release)* **Hand port.** 25.12.7 has no `cmcc_rax3000q` upstream; this
+  image is not an official release, has no NSS, no measurements yet and manual
+  sysupgrade only. Boot the initramfs first.
 - *(nss)* **Memory mode 2** limits firmware VDEVs and peers: a few SSIDs per radio and
   a home's worth of clients are fine, dozens of SSIDs are not.
 - **RAM is tight.** Extra SSIDs and extra packages eat into what is left.
