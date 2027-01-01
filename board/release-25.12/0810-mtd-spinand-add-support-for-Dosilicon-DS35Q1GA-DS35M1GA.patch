@@ -28,32 +28,34 @@ Datasheet:
 Signed-off-by: Ahmed Naseef <naseefkm@gmail.com>
 Signed-off-by: Miquel Raynal <miquel.raynal@bootlin.com>
 ---
- drivers/mtd/nand/spi/Makefile    |   2 +-
+ drivers/mtd/nand/spi/Makefile    |   4 ++--
  drivers/mtd/nand/spi/core.c      |   1 +
- drivers/mtd/nand/spi/dosilicon.c | 101 +++++++++++++++++++++++++++++++++++++++
+ drivers/mtd/nand/spi/dosilicon.c |  91 +++++++++++++++++++++++++++++++++++++++
  include/linux/mtd/spinand.h      |   1 +
- 4 files changed, 104 insertions(+), 1 deletion(-)
+ 4 files changed, 94 insertions(+), 3 deletions(-)
  create mode 100644 drivers/mtd/nand/spi/dosilicon.c
 
 --- a/drivers/mtd/nand/spi/Makefile
 +++ b/drivers/mtd/nand/spi/Makefile
 @@ -1,4 +1,4 @@
  # SPDX-License-Identifier: GPL-2.0
--spinand-objs := core.o alliancememory.o ato.o esmt.o fmsh.o foresee.o gigadevice.o heyangtek.o macronix.o
-+spinand-objs := core.o alliancememory.o ato.o dosilicon.o esmt.o fmsh.o foresee.o gigadevice.o heyangtek.o macronix.o
- spinand-objs += micron.o paragon.o toshiba.o winbond.o xtx.o
+-spinand-objs := core.o alliancememory.o ato.o esmt.o etron.o fmsh.o foresee.o gigadevice.o heyangtek.o
+-spinand-objs += macronix.o micron.o paragon.o toshiba.o winbond.o xtx.o
++spinand-objs := core.o alliancememory.o ato.o dosilicon.o esmt.o etron.o fmsh.o foresee.o gigadevice.o heyangtek.o
++spinand-objs += macronix.o micron.o paragon.o toshiba.o winbond.o xtx.o
  obj-$(CONFIG_MTD_SPI_NAND) += spinand.o
 --- a/drivers/mtd/nand/spi/core.c
 +++ b/drivers/mtd/nand/spi/core.c
-@@ -1185,7 +1185,8 @@ static const struct spinand_manufacturer *spinand_manufacturers[] = {
+@@ -1184,8 +1184,9 @@ static const struct spinand_manufacturer *spinand_manufacturers[] = {
  	&alliancememory_spinand_manufacturer,
  	&ato_spinand_manufacturer,
 +	&dosilicon_spinand_manufacturer,
+ 	&esmt_8c_spinand_manufacturer,
  	&esmt_c8_spinand_manufacturer,
+ 	&etron_spinand_manufacturer,
  	&fmsh_spinand_manufacturer,
  	&foresee_spinand_manufacturer,
  	&gigadevice_spinand_manufacturer,
- 	&heyangtek_spinand_manufacturer,
 --- /dev/null
 +++ b/drivers/mtd/nand/spi/dosilicon.c
 @@ -0,0 +1,91 @@
@@ -150,12 +152,13 @@ Signed-off-by: Miquel Raynal <miquel.raynal@bootlin.com>
 +};
 --- a/include/linux/mtd/spinand.h
 +++ b/include/linux/mtd/spinand.h
-@@ -263,7 +263,8 @@ struct spinand_manufacturer {
+@@ -263,8 +263,9 @@ struct spinand_manufacturer {
  extern const struct spinand_manufacturer alliancememory_spinand_manufacturer;
  extern const struct spinand_manufacturer ato_spinand_manufacturer;
 +extern const struct spinand_manufacturer dosilicon_spinand_manufacturer;
+ extern const struct spinand_manufacturer esmt_8c_spinand_manufacturer;
  extern const struct spinand_manufacturer esmt_c8_spinand_manufacturer;
+ extern const struct spinand_manufacturer etron_spinand_manufacturer;
  extern const struct spinand_manufacturer fmsh_spinand_manufacturer;
  extern const struct spinand_manufacturer foresee_spinand_manufacturer;
  extern const struct spinand_manufacturer gigadevice_spinand_manufacturer;
- extern const struct spinand_manufacturer heyangtek_spinand_manufacturer;
